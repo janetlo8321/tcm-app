@@ -3461,7 +3461,7 @@
       if (p === 'h') { const m = String(s).match(/^([^《]+)(.*)$/), f = m && !/[\[*]/.test(m[1]) && lkFx(m[1].trim(), d); return f ? lkA(E(m[1]), 'f', f) + lecIn(m[2]) : lecIn(s); }
       if (/^tb\.[1-9]\d*\.0$/.test(p) && !/[\[*<]/.test(s)) { const f = lkFx(String(s).trim(), d); if (f) return lkA(E(s), 'f', f); }
       const cm = String(p).match(/^tb\.[1-9]\d*\.(\d+)$/), hd = cm && c.b[bi] && c.b[bi].tb && c.b[bi].tb[0];
-      if (cm && row && ((cm[1] === '1' && row[0] === '組成') || (hd && hd[+cm[1]] === '組成'))) return String(s).split(/([、，,；;。\s]+)/).map(t => { const h = t && !/^[、，,；;。\s]+$/.test(t) && lkHerb(t.trim()); return h ? lkA(E(t), 'h', h.id) : lecIn(t); }).join('');
+      if (cm && row && ((cm[1] === '1' && row[0] === '組成') || (hd && (hd[+cm[1]] === '組成' || (c.b[bi].jc && hd[+cm[1]] === '藥物'))))) return String(s).split(/([、，,；;。\s]+)/).map(t => { const h = t && !/^[、，,；;。\s]+$/.test(t) && lkHerb(t.trim()); return h ? lkA(E(t), 'h', h.id) : lecIn(t); }).join('');
       return lecIn(s);
     };
   }
@@ -3564,7 +3564,7 @@
     if (b.ul) return `<ul class="bz-lec-blk bz-lec-ul" data-lbx="${i}">${b.ul.map((x, k) => `<li>${I(x, 'ul.' + k)}</li>`).join('')}</ul>`;
     if (b.tb) {
       const [hd, ...rs] = b.tb;
-      return w('bz-lec-tbw', `${b.cap ? `<div class="bz-lec-cap">${I(b.cap, 'cap')}</div>` : ''}<div class="bz-lec-tbs"><table class="bz-lec-tb"><thead><tr>${hd.map((c, j) => `<th>${I(c, 'tb.0.' + j)}</th>`).join('')}</tr></thead><tbody>${rs.map((r, k) => `<tr>${r.map((c, j) => `<td>${I(c, 'tb.' + (k + 1) + '.' + j, r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      return w('bz-lec-tbw' + (b.jc ? ' bz-lec-jc' : ''), `${b.cap ? `<div class="bz-lec-cap">${I(b.cap, 'cap')}</div>` : ''}<div class="bz-lec-tbs"><table class="bz-lec-tb"><thead><tr>${hd.map((c, j) => `<th>${I(c, 'tb.0.' + j)}</th>`).join('')}</tr></thead><tbody>${rs.map((r, k) => `<tr>${r.map((c, j) => `<td>${I(c, 'tb.' + (k + 1) + '.' + j, r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
     }
     if (b.cards) return w('bz-lec-cards', b.cards.map(([t, x], k) => `<div class="bz-lec-cd"><b>${I(t, 'cards.' + k + '.0')}</b><div>${I(x, 'cards.' + k + '.1')}</div></div>`).join(''));
     if (b.note) return w('bz-lec-note', I(b.note, 'note'));
@@ -3664,7 +3664,8 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   // 專題頁表格：縱線可以左右拖（欄寬比例存在這台裝置 tcm-lecw-v1，key「講義:章:表格位置」）
   const LECW = 'tcm-lecw-v1';
   const lecWAll = () => { try { const a = JSON.parse(localStorage.getItem(LECW) || '{}'); return a && typeof a === 'object' ? a : {}; } catch (e) { return {}; } };
-  const lecWKey = tw => lecCur ? lecCur.key + ':' + lecCur.ch + ':' + tw.dataset.lbx : '';
+  // 方劑學（方劑頁下面那段、整份資料）：同一種表（看表頭）共用一組欄寬，調一次每首方都一樣
+  const lecWKey = tw => { const fj = tw.closest('.bz-fjc') || (lecCur && lecCur.key === FJ_KEY); if (fj) { const tb = tw.querySelector('table'), r = tb && tb.rows[0]; return r ? 'fj:' + [...r.cells].map(c => c.textContent.trim()).join('|') : ''; } return lecCur ? lecCur.key + ':' + lecCur.ch + ':' + tw.dataset.lbx : ''; };
   function lecTbSet(tb, w) {
     let cg = tb.querySelector('colgroup');
     if (!cg) { cg = document.createElement('colgroup'); tb.prepend(cg); }
@@ -3685,11 +3686,11 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     return null;
   };
   document.addEventListener('mousemove', e => {
-    if (!e.target.closest || !e.target.closest('.bz-lec .bz-lec-tb')) return;
+    if (!e.target.closest || !e.target.closest('.bz-lec .bz-lec-tb, .bz-fjc .bz-lec-tb')) return;
     const t = e.target.closest('table'); t.classList.toggle('bz-lec-rz', !!lecEdge(e));
   });
   document.addEventListener('pointerdown', e => {
-    const g = e.button === 0 && e.target.closest && e.target.closest('.bz-lec .bz-lec-tb') && lecEdge(e); if (!g) return;
+    const g = e.button === 0 && e.target.closest && e.target.closest('.bz-lec .bz-lec-tb, .bz-fjc .bz-lec-tb') && lecEdge(e); if (!g) return;
     e.preventDefault(); e.stopPropagation();
     const { tb, i, cells } = g, W = tb.getBoundingClientRect().width, x0 = e.clientX;
     const w0 = cells.map(c => c.getBoundingClientRect().width / W * 100);
@@ -3706,6 +3707,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
       tb.classList.remove('bz-lec-rzon'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       const tw = tb.closest('.bz-lec-tbw'), k = tw && lecWKey(tw); if (!k) return;
       const all = lecWAll(); all[k] = w; try { localStorage.setItem(LECW, JSON.stringify(all)); } catch (er) {}
+      if (k.startsWith('fj:')) document.querySelectorAll('.bz-fjc, .bz-lec-body').forEach(lecTbW);   // 畫面上其他同一種表也跟著變
     };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }, true);
@@ -3746,6 +3748,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     const body = c.b.slice(i + 1, j).map((b, k) => lecBlock(b, i + 1 + k, lecIn)).join('');
     const ci = d.ch.indexOf(c);
     doc.insertAdjacentHTML('beforeend', `<section class="bz-fjc"><div class="bz-fjc-hd"><span class="bz-lec-tag">方劑學整理</span><b>${E(lecTxt(c.b[i].h))}</b><a href="#" class="bz-fjc-go" data-fjch="${E(c.id)}" data-fjid="${E(c.b[i].id)}">第 ${ci} 章 ${E(c.s || '')}劑 ›</a></div><div class="bz-fjc-b">${body}</div></section>`);
+    const sec = doc.querySelector(':scope > .bz-fjc'); if (sec) lecTbW(sec);
   }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a.bz-fjc-go'); if (!a) return;
@@ -4289,32 +4292,78 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   window.TCMBZ = { open: (id, k) => { if (!by[id]) dzReg(); return open(id, k); }, close, mount: (c, id, g) => { if (!by[id]) dzReg(); return mount(c, id, g); }, unmount, patterns: id => patterns(by[id]), reg: dzReg };
 })();
 
-/* 電腦版 方（檢索表）：上下鍵捲動、左右鍵左右移動（到邊了就換上一頁／下一頁），不用拿滑鼠滑右欄 */
+/* 電腦版 方（檢索表）：
+ *   方向鍵按一下換一頁（↓→ 下一頁、↑← 上一頁）；放大後一頁超過畫面時，先在這一頁裡往下／往右移一個畫面，到底了才換頁
+ *   放大縮小：右下角 －／＋／100%，或鍵盤 ＋ －（0 = 100%），或觸控板兩指捏合（⌘／Ctrl＋滾輪）；倍率記在 localStorage tcm-ccz */
 (() => {
-  const sp = el => { for (let e = el; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2) return e; } return document.scrollingElement || document.documentElement; };
+  const ON = () => !matchMedia('(max-width: 820px)').matches && document.documentElement.classList.contains('bz-chart') && !document.body.classList.contains('bz-ccfocus') && !(document.getElementById('yb') && !document.getElementById('yb').hidden) && !document.querySelector('.bz-doc');
+  const busy = t => (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || document.querySelector('.bz-doc, .bz-ntdoc, #bzShl:not([hidden])') || (document.getElementById('yb') && !document.getElementById('yb').hidden);
+  const pages = () => [...document.querySelectorAll('#entry .cc-main .sheet-wrap')].filter(x => x.offsetParent !== null);
   const vis = () => {   // 畫面上露出最多的那一頁
     let best = null, bv = 0;
-    document.querySelectorAll('#entry .cc-main .sheet-wrap').forEach(w => { if (w.offsetParent === null) return; const r = w.getBoundingClientRect(), v = Math.min(innerHeight, r.bottom) - Math.max(0, r.top); if (v > bv) { bv = v; best = w; } });
+    pages().forEach(w => { const r = w.getBoundingClientRect(), v = Math.min(innerHeight, r.bottom) - Math.max(0, r.top); if (v > bv) { bv = v; best = w; } });
     return best;
   };
-  document.addEventListener('keydown', e => {
-    if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (matchMedia('(max-width: 820px)').matches || !document.documentElement.classList.contains('bz-chart')) return;
-    const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (document.querySelector('.bz-doc, .bz-ntdoc, #bzShl:not([hidden])') || (document.getElementById('yb') && !document.getElementById('yb').hidden)) return;
-    const main = document.querySelector('#entry .cc-main'); if (!main) return;
-    e.preventDefault(); e.stopPropagation();
-    const box = sp(main), isWin = box === document.scrollingElement || box === document.documentElement, H = isWin ? innerHeight : box.clientHeight;
-    const by = dy => isWin ? scrollBy({ top: dy, behavior: 'smooth' }) : box.scrollBy({ top: dy, behavior: 'smooth' });
-    if (e.key === 'ArrowDown') return by(Math.round(H * 0.6));
-    if (e.key === 'ArrowUp') return by(-Math.round(H * 0.6));
-    const w = vis(); if (!w) return;
-    const sc = w.querySelector('.sheet-scroll'), dir = e.key === 'ArrowRight' ? 1 : -1;
-    if (sc && !document.body.classList.contains('bz-ccfocus') && sc.scrollWidth > sc.clientWidth + 2) {
-      const can = dir > 0 ? sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 2 : sc.scrollLeft > 2;
-      if (can) { sc.scrollBy({ left: dir * Math.round(sc.clientWidth * 0.6), behavior: 'smooth' }); return; }
+  const sp = el => { for (let e = el && el.parentElement; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2) return e; } return null; };
+  const vScroll = (el, dy) => { const b = sp(el); if (b) b.scrollBy({ top: dy, behavior: 'smooth' }); else scrollBy({ top: dy, behavior: 'smooth' }); };
+  // ---- 放大縮小 ----
+  let Z = 1; try { Z = Math.min(3, Math.max(0.5, +localStorage.getItem('tcm-ccz') || 1)); } catch (e) {}
+  const st = document.createElement('style'); st.id = 'bzCcZ'; document.head.appendChild(st);
+  let bar = null;
+  const zApply = keep => {
+    const w = keep && vis(), fy = w ? (0 - w.getBoundingClientRect().top) / Math.max(1, w.offsetHeight) : 0;
+    st.textContent = Z === 1 ? '' : `@media (min-width: 821px) { html.bz-chart body:not(.bz-ccfocus) #entry .cc-main .sheet-wrap .sheet-scroll { overflow: auto !important; } html.bz-chart body:not(.bz-ccfocus) #entry .cc-main .sheet-wrap .sheet-scroll > :first-child { zoom: ${Z}; } }`;
+    if (bar) bar.querySelector('output').textContent = Math.round(Z * 100) + '%';
+    if (w) { const r = w.getBoundingClientRect(); vScroll(w, r.top + fy * w.offsetHeight); }
+  };
+  const zSet = z => { Z = Math.round(Math.min(3, Math.max(0.5, z)) * 100) / 100; try { localStorage.setItem('tcm-ccz', String(Z)); } catch (e) {} zApply(true); };
+  const barSync = () => {
+    const on = ON();
+    if (on && !bar) {
+      bar = document.createElement('div'); bar.className = 'bz-ccz2';
+      bar.innerHTML = '<button type="button" data-z="-" title="縮小（－ 鍵）" aria-label="縮小">－</button><output>100%</output><button type="button" data-z="+" title="放大（＋ 鍵）" aria-label="放大">＋</button><button type="button" data-z="1" title="回到原本大小（0 鍵）">100%</button>';
+      bar.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const m = b.dataset.z; zSet(m === '+' ? Z * 1.2 : m === '-' ? Z / 1.2 : 1); });
+      document.body.appendChild(bar); zApply(false);
     }
-    const all = [...main.querySelectorAll('.sheet-wrap')].filter(x => x.offsetParent !== null), nx = all[all.indexOf(w) + dir];
-    if (nx) { nx.scrollIntoView({ block: 'start', behavior: 'smooth' }); const s2 = nx.querySelector('.sheet-scroll'); if (s2) s2.scrollLeft = dir > 0 ? 0 : s2.scrollWidth; }
+    if (bar) bar.hidden = !on;
+  };
+  zApply(false);
+  new MutationObserver(() => requestAnimationFrame(barSync)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(() => requestAnimationFrame(barSync)).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  addEventListener('resize', barSync); barSync();
+  document.addEventListener('click', () => setTimeout(barSync, 80)); addEventListener('hashchange', () => setTimeout(barSync, 80)); addEventListener('keyup', () => setTimeout(barSync, 80));
+  addEventListener('wheel', e => {   // 觸控板捏合／⌘ 或 Ctrl＋滾輪
+    if (!(e.ctrlKey || e.metaKey) || !ON() || !e.target.closest || !e.target.closest('#entry .cc-main')) return;
+    e.preventDefault(); zSet(Z * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025)));
+  }, { passive: false });
+  // ---- 方向鍵、＋－ ----
+  let pgI = -1, pgT = 0;
+  document.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || !ON() || busy(e.target)) return;
+    if (/^[+=\-_0]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); zSet(e.key === '0' ? 1 : /[+=]/.test(e.key) ? Z * 1.2 : Z / 1.2); return; }
+    if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
+    const all = pages(); if (!all.length) return;
+    e.preventDefault(); e.stopPropagation();
+    const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1, horiz = /Left|Right/.test(e.key);
+    let i = Date.now() - pgT < 900 && all[pgI] ? pgI : all.indexOf(vis()); if (i < 0) i = 0;
+    const w = all[i], r = w.getBoundingClientRect(), sc = w.querySelector('.sheet-scroll');
+    const big = Z > 1.01 || w.offsetHeight > innerHeight * 1.25 || (sc && sc.scrollWidth > sc.clientWidth * 1.25);   // 100% 時就是按一下換一頁
+    if (big && (Date.now() - pgT >= 900 || pgI !== i || !pgJ)) {
+      if (horiz && sc && sc.scrollWidth > sc.clientWidth + 2) {   // 放大後這一頁比畫面寬：先左右移
+        const can = dir > 0 ? sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 2 : sc.scrollLeft > 2;
+        if (can) { sc.scrollBy({ left: dir * Math.round(sc.clientWidth * 0.8), behavior: 'smooth' }); pgJ = false; return; }
+      }
+      if (!horiz && (dir > 0 ? r.bottom > innerHeight + 4 : r.top < -4)) {   // 這一頁比畫面高：先上下移一個畫面
+        const d = dir > 0 ? Math.min(innerHeight * 0.85, r.bottom - innerHeight) : Math.max(-innerHeight * 0.85, r.top);
+        vScroll(w, Math.round(d)); pgJ = false; return;
+      }
+    }
+    const j = Math.max(0, Math.min(all.length - 1, i + dir));
+    pgI = j; pgT = Date.now(); pgJ = true;
+    const nx = all[j], s2 = nx.querySelector('.sheet-scroll');
+    if (dir < 0 && !horiz && nx.offsetHeight > innerHeight + 4 && j !== i) { const nr = nx.getBoundingClientRect(); vScroll(nx, Math.round(nr.bottom - innerHeight)); }   // 往上換頁：停在上一頁的最下面
+    else nx.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (s2 && j !== i) s2.scrollLeft = dir > 0 ? 0 : (horiz ? s2.scrollWidth : 0);
   }, true);
+  let pgJ = false;
 })();
