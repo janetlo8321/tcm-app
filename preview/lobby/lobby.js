@@ -11,9 +11,9 @@
 (() => {
   'use strict';
 
-  const VERSION = 'v2.63.1';
-  const UPDATED = '12/03 23:04';
-  const FIX_NO = 164;
+  const VERSION = 'v2.63.2';
+  const UPDATED = '12/03 23:07';
+  const FIX_NO = 165;
 
   const $ = id => document.getElementById(id);
   const stage = $('stage'), wrap = $('canvas-wrap'), labelsEl = $('labels');
