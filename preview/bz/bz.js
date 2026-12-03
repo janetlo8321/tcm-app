@@ -4289,29 +4289,77 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   window.TCMBZ = { open: (id, k) => { if (!by[id]) dzReg(); return open(id, k); }, close, mount: (c, id, g) => { if (!by[id]) dzReg(); return mount(c, id, g); }, unmount, patterns: id => patterns(by[id]), reg: dzReg };
 })();
 
-/* 電腦版 方（檢索表）：方向鍵按一下換一頁（↓→ 下一頁、↑← 上一頁），不用拿滑鼠滑右欄 */
+/* 電腦版 方（檢索表）：
+ *   方向鍵按一下換一頁（↓→ 下一頁、↑← 上一頁）；放大後一頁超過畫面時，先在這一頁裡往下／往右移一個畫面，到底了才換頁
+ *   放大縮小：右下角 －／＋／100%，或鍵盤 ＋ －（0 = 100%），或觸控板兩指捏合（⌘／Ctrl＋滾輪）；倍率記在 localStorage tcm-ccz */
 (() => {
+  const ON = () => !matchMedia('(max-width: 820px)').matches && document.documentElement.classList.contains('bz-chart') && !document.body.classList.contains('bz-ccfocus');
+  const busy = t => (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || document.querySelector('.bz-doc, .bz-ntdoc, #bzShl:not([hidden])') || (document.getElementById('yb') && !document.getElementById('yb').hidden);
+  const pages = () => [...document.querySelectorAll('#entry .cc-main .sheet-wrap')].filter(x => x.offsetParent !== null);
   const vis = () => {   // 畫面上露出最多的那一頁
     let best = null, bv = 0;
-    document.querySelectorAll('#entry .cc-main .sheet-wrap').forEach(w => { if (w.offsetParent === null) return; const r = w.getBoundingClientRect(), v = Math.min(innerHeight, r.bottom) - Math.max(0, r.top); if (v > bv) { bv = v; best = w; } });
+    pages().forEach(w => { const r = w.getBoundingClientRect(), v = Math.min(innerHeight, r.bottom) - Math.max(0, r.top); if (v > bv) { bv = v; best = w; } });
     return best;
   };
+  const sp = el => { for (let e = el && el.parentElement; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2) return e; } return null; };
+  const vScroll = (el, dy) => { const b = sp(el); if (b) b.scrollBy({ top: dy, behavior: 'smooth' }); else scrollBy({ top: dy, behavior: 'smooth' }); };
+  // ---- 放大縮小 ----
+  let Z = 1; try { Z = Math.min(3, Math.max(0.5, +localStorage.getItem('tcm-ccz') || 1)); } catch (e) {}
+  const st = document.createElement('style'); st.id = 'bzCcZ'; document.head.appendChild(st);
+  let bar = null;
+  const zApply = keep => {
+    const w = keep && vis(), fy = w ? (0 - w.getBoundingClientRect().top) / Math.max(1, w.offsetHeight) : 0;
+    st.textContent = Z === 1 ? '' : `@media (min-width: 821px) { html.bz-chart body:not(.bz-ccfocus) #entry .cc-main .sheet-wrap .sheet-scroll { overflow: auto !important; } html.bz-chart body:not(.bz-ccfocus) #entry .cc-main .sheet-wrap .sheet-scroll > :first-child { zoom: ${Z}; } }`;
+    if (bar) bar.querySelector('output').textContent = Math.round(Z * 100) + '%';
+    if (w) { const r = w.getBoundingClientRect(); vScroll(w, r.top + fy * w.offsetHeight); }
+  };
+  const zSet = z => { Z = Math.round(Math.min(3, Math.max(0.5, z)) * 100) / 100; try { localStorage.setItem('tcm-ccz', String(Z)); } catch (e) {} zApply(true); };
+  const barSync = () => {
+    const on = ON();
+    if (on && !bar) {
+      bar = document.createElement('div'); bar.className = 'bz-ccz2';
+      bar.innerHTML = '<button type="button" data-z="-" title="縮小（－ 鍵）" aria-label="縮小">－</button><output>100%</output><button type="button" data-z="+" title="放大（＋ 鍵）" aria-label="放大">＋</button><button type="button" data-z="1" title="回到原本大小（0 鍵）">100%</button>';
+      bar.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const m = b.dataset.z; zSet(m === '+' ? Z * 1.2 : m === '-' ? Z / 1.2 : 1); });
+      document.body.appendChild(bar); zApply(false);
+    }
+    if (bar) bar.hidden = !on;
+  };
+  zApply(false);
+  new MutationObserver(() => requestAnimationFrame(barSync)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(() => requestAnimationFrame(barSync)).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  addEventListener('resize', barSync); barSync();
+  addEventListener('wheel', e => {   // 觸控板捏合／⌘ 或 Ctrl＋滾輪
+    if (!(e.ctrlKey || e.metaKey) || !ON() || !e.target.closest || !e.target.closest('#entry .cc-main')) return;
+    e.preventDefault(); zSet(Z * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025)));
+  }, { passive: false });
+  // ---- 方向鍵、＋－ ----
   let pgI = -1, pgT = 0;
   document.addEventListener('keydown', e => {
-    if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (matchMedia('(max-width: 820px)').matches || !document.documentElement.classList.contains('bz-chart')) return;
-    const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (document.querySelector('.bz-doc, .bz-ntdoc, #bzShl:not([hidden])') || (document.getElementById('yb') && !document.getElementById('yb').hidden)) return;
-    const main = document.querySelector('#entry .cc-main'); if (!main) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || !ON() || busy(e.target)) return;
+    if (/^[+=\-_0]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); zSet(e.key === '0' ? 1 : /[+=]/.test(e.key) ? Z * 1.2 : Z / 1.2); return; }
+    if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
+    const all = pages(); if (!all.length) return;
     e.preventDefault(); e.stopPropagation();
-    // 按一下就換一頁：↓ → 下一頁，↑ ← 上一頁（連按時用上一次跳到的那頁算，不等捲動動畫）
-    const all = [...main.querySelectorAll('.sheet-wrap')].filter(x => x.offsetParent !== null); if (!all.length) return;
-    const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
-    let i = Date.now() - pgT < 900 && all[pgI] ? pgI : all.indexOf(vis());
-    if (i < 0) i = 0;
+    const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1, horiz = /Left|Right/.test(e.key);
+    let i = Date.now() - pgT < 900 && all[pgI] ? pgI : all.indexOf(vis()); if (i < 0) i = 0;
+    const w = all[i], r = w.getBoundingClientRect(), sc = w.querySelector('.sheet-scroll');
+    const big = Z > 1.01 || w.offsetHeight > innerHeight * 1.25 || (sc && sc.scrollWidth > sc.clientWidth * 1.25);   // 100% 時就是按一下換一頁
+    if (big && (Date.now() - pgT >= 900 || pgI !== i || !pgJ)) {
+      if (horiz && sc && sc.scrollWidth > sc.clientWidth + 2) {   // 放大後這一頁比畫面寬：先左右移
+        const can = dir > 0 ? sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 2 : sc.scrollLeft > 2;
+        if (can) { sc.scrollBy({ left: dir * Math.round(sc.clientWidth * 0.8), behavior: 'smooth' }); pgJ = false; return; }
+      }
+      if (!horiz && (dir > 0 ? r.bottom > innerHeight + 4 : r.top < -4)) {   // 這一頁比畫面高：先上下移一個畫面
+        const d = dir > 0 ? Math.min(innerHeight * 0.85, r.bottom - innerHeight) : Math.max(-innerHeight * 0.85, r.top);
+        vScroll(w, Math.round(d)); pgJ = false; return;
+      }
+    }
     const j = Math.max(0, Math.min(all.length - 1, i + dir));
-    pgI = j; pgT = Date.now();
-    const nx = all[j]; nx.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    const s2 = nx.querySelector('.sheet-scroll'); if (s2) s2.scrollLeft = 0;
+    pgI = j; pgT = Date.now(); pgJ = true;
+    const nx = all[j], s2 = nx.querySelector('.sheet-scroll');
+    if (dir < 0 && !horiz && nx.offsetHeight > innerHeight + 4 && j !== i) { const nr = nx.getBoundingClientRect(); vScroll(nx, Math.round(nr.bottom - innerHeight)); }   // 往上換頁：停在上一頁的最下面
+    else nx.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (s2 && j !== i) s2.scrollLeft = dir > 0 ? 0 : (horiz ? s2.scrollWidth : 0);
   }, true);
+  let pgJ = false;
 })();

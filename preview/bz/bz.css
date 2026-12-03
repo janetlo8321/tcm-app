@@ -1533,3 +1533,11 @@ section.zz-sys.bz-zo-on .nb-grid li > .bz-zo-rn:hover { background: #2b6cb0; col
 .bz-fjc-b .bz-lec-p { margin: 0 0 8px; }
 .bz-fjc-b .bz-lec-tbw { margin: 8px 0; }
 .bz-fjc-b .bz-lec-tb td:first-child { white-space: nowrap; }
+/* 電腦版檢索表 放大縮小（右下角） */
+.bz-ccz2 { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(255,255,255,.92); border: 1px solid #d9dde3; box-shadow: 0 2px 10px rgba(0,0,0,.12); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: 13px; }
+.bz-ccz2[hidden] { display: none; }
+.bz-ccz2 button { min-width: 32px; height: 30px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: #1f2933; font: inherit; font-size: 15px; cursor: pointer; }
+.bz-ccz2 button[data-z="1"] { font-size: 12px; color: #5b6570; }
+.bz-ccz2 button:hover { background: #eef2f6; }
+.bz-ccz2 output { min-width: 3.2em; text-align: center; color: #5b6570; font-variant-numeric: tabular-nums; }
+@media (max-width: 820px) { .bz-ccz2 { display: none !important; } }
