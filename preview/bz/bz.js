@@ -3461,7 +3461,7 @@
       if (p === 'h') { const m = String(s).match(/^([^《]+)(.*)$/), f = m && !/[\[*]/.test(m[1]) && lkFx(m[1].trim(), d); return f ? lkA(E(m[1]), 'f', f) + lecIn(m[2]) : lecIn(s); }
       if (/^tb\.[1-9]\d*\.0$/.test(p) && !/[\[*<]/.test(s)) { const f = lkFx(String(s).trim(), d); if (f) return lkA(E(s), 'f', f); }
       const cm = String(p).match(/^tb\.[1-9]\d*\.(\d+)$/), hd = cm && c.b[bi] && c.b[bi].tb && c.b[bi].tb[0];
-      if (cm && row && ((cm[1] === '1' && row[0] === '組成') || (hd && hd[+cm[1]] === '組成'))) return String(s).split(/([、，,；;。\s]+)/).map(t => { const h = t && !/^[、，,；;。\s]+$/.test(t) && lkHerb(t.trim()); return h ? lkA(E(t), 'h', h.id) : lecIn(t); }).join('');
+      if (cm && row && ((cm[1] === '1' && row[0] === '組成') || (hd && (hd[+cm[1]] === '組成' || (c.b[bi].jc && hd[+cm[1]] === '藥物'))))) return String(s).split(/([、，,；;。\s]+)/).map(t => { const h = t && !/^[、，,；;。\s]+$/.test(t) && lkHerb(t.trim()); return h ? lkA(E(t), 'h', h.id) : lecIn(t); }).join('');
       return lecIn(s);
     };
   }
@@ -3564,7 +3564,7 @@
     if (b.ul) return `<ul class="bz-lec-blk bz-lec-ul" data-lbx="${i}">${b.ul.map((x, k) => `<li>${I(x, 'ul.' + k)}</li>`).join('')}</ul>`;
     if (b.tb) {
       const [hd, ...rs] = b.tb;
-      return w('bz-lec-tbw', `${b.cap ? `<div class="bz-lec-cap">${I(b.cap, 'cap')}</div>` : ''}<div class="bz-lec-tbs"><table class="bz-lec-tb"><thead><tr>${hd.map((c, j) => `<th>${I(c, 'tb.0.' + j)}</th>`).join('')}</tr></thead><tbody>${rs.map((r, k) => `<tr>${r.map((c, j) => `<td>${I(c, 'tb.' + (k + 1) + '.' + j, r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      return w('bz-lec-tbw' + (b.jc ? ' bz-lec-jc' : ''), `${b.cap ? `<div class="bz-lec-cap">${I(b.cap, 'cap')}</div>` : ''}<div class="bz-lec-tbs"><table class="bz-lec-tb"><thead><tr>${hd.map((c, j) => `<th>${I(c, 'tb.0.' + j)}</th>`).join('')}</tr></thead><tbody>${rs.map((r, k) => `<tr>${r.map((c, j) => `<td>${I(c, 'tb.' + (k + 1) + '.' + j, r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
     }
     if (b.cards) return w('bz-lec-cards', b.cards.map(([t, x], k) => `<div class="bz-lec-cd"><b>${I(t, 'cards.' + k + '.0')}</b><div>${I(x, 'cards.' + k + '.1')}</div></div>`).join(''));
     if (b.note) return w('bz-lec-note', I(b.note, 'note'));
