@@ -4251,3 +4251,33 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
 
   window.TCMBZ = { open: (id, k) => { if (!by[id]) dzReg(); return open(id, k); }, close, mount: (c, id, g) => { if (!by[id]) dzReg(); return mount(c, id, g); }, unmount, patterns: id => patterns(by[id]), reg: dzReg };
 })();
+
+/* 電腦版 方（檢索表）：上下鍵捲動、左右鍵左右移動（到邊了就換上一頁／下一頁），不用拿滑鼠滑右欄 */
+(() => {
+  const sp = el => { for (let e = el; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2) return e; } return document.scrollingElement || document.documentElement; };
+  const vis = () => {   // 畫面上露出最多的那一頁
+    let best = null, bv = 0;
+    document.querySelectorAll('#entry .cc-main .sheet-wrap').forEach(w => { if (w.offsetParent === null) return; const r = w.getBoundingClientRect(), v = Math.min(innerHeight, r.bottom) - Math.max(0, r.top); if (v > bv) { bv = v; best = w; } });
+    return best;
+  };
+  document.addEventListener('keydown', e => {
+    if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (matchMedia('(max-width: 820px)').matches || !document.documentElement.classList.contains('bz-chart')) return;
+    const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (document.querySelector('.bz-doc, .bz-ntdoc, #bzShl:not([hidden])') || (document.getElementById('yb') && !document.getElementById('yb').hidden)) return;
+    const main = document.querySelector('#entry .cc-main'); if (!main) return;
+    e.preventDefault(); e.stopPropagation();
+    const box = sp(main), isWin = box === document.scrollingElement || box === document.documentElement, H = isWin ? innerHeight : box.clientHeight;
+    const by = dy => isWin ? scrollBy({ top: dy, behavior: 'smooth' }) : box.scrollBy({ top: dy, behavior: 'smooth' });
+    if (e.key === 'ArrowDown') return by(Math.round(H * 0.6));
+    if (e.key === 'ArrowUp') return by(-Math.round(H * 0.6));
+    const w = vis(); if (!w) return;
+    const sc = w.querySelector('.sheet-scroll'), dir = e.key === 'ArrowRight' ? 1 : -1;
+    if (sc && !document.body.classList.contains('bz-ccfocus') && sc.scrollWidth > sc.clientWidth + 2) {
+      const can = dir > 0 ? sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 2 : sc.scrollLeft > 2;
+      if (can) { sc.scrollBy({ left: dir * Math.round(sc.clientWidth * 0.6), behavior: 'smooth' }); return; }
+    }
+    const all = [...main.querySelectorAll('.sheet-wrap')].filter(x => x.offsetParent !== null), nx = all[all.indexOf(w) + dir];
+    if (nx) { nx.scrollIntoView({ block: 'start', behavior: 'smooth' }); const s2 = nx.querySelector('.sheet-scroll'); if (s2) s2.scrollLeft = dir > 0 ? 0 : s2.scrollWidth; }
+  }, true);
+})();
