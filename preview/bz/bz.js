@@ -3664,7 +3664,8 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   // 專題頁表格：縱線可以左右拖（欄寬比例存在這台裝置 tcm-lecw-v1，key「講義:章:表格位置」）
   const LECW = 'tcm-lecw-v1';
   const lecWAll = () => { try { const a = JSON.parse(localStorage.getItem(LECW) || '{}'); return a && typeof a === 'object' ? a : {}; } catch (e) { return {}; } };
-  const lecWKey = tw => lecCur ? lecCur.key + ':' + lecCur.ch + ':' + tw.dataset.lbx : '';
+  // 方劑學（方劑頁下面那段、整份資料）：同一種表（看表頭）共用一組欄寬，調一次每首方都一樣
+  const lecWKey = tw => { const fj = tw.closest('.bz-fjc') || (lecCur && lecCur.key === FJ_KEY); if (fj) { const tb = tw.querySelector('table'), r = tb && tb.rows[0]; return r ? 'fj:' + [...r.cells].map(c => c.textContent.trim()).join('|') : ''; } return lecCur ? lecCur.key + ':' + lecCur.ch + ':' + tw.dataset.lbx : ''; };
   function lecTbSet(tb, w) {
     let cg = tb.querySelector('colgroup');
     if (!cg) { cg = document.createElement('colgroup'); tb.prepend(cg); }
@@ -3685,11 +3686,11 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     return null;
   };
   document.addEventListener('mousemove', e => {
-    if (!e.target.closest || !e.target.closest('.bz-lec .bz-lec-tb')) return;
+    if (!e.target.closest || !e.target.closest('.bz-lec .bz-lec-tb, .bz-fjc .bz-lec-tb')) return;
     const t = e.target.closest('table'); t.classList.toggle('bz-lec-rz', !!lecEdge(e));
   });
   document.addEventListener('pointerdown', e => {
-    const g = e.button === 0 && e.target.closest && e.target.closest('.bz-lec .bz-lec-tb') && lecEdge(e); if (!g) return;
+    const g = e.button === 0 && e.target.closest && e.target.closest('.bz-lec .bz-lec-tb, .bz-fjc .bz-lec-tb') && lecEdge(e); if (!g) return;
     e.preventDefault(); e.stopPropagation();
     const { tb, i, cells } = g, W = tb.getBoundingClientRect().width, x0 = e.clientX;
     const w0 = cells.map(c => c.getBoundingClientRect().width / W * 100);
@@ -3706,6 +3707,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
       tb.classList.remove('bz-lec-rzon'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       const tw = tb.closest('.bz-lec-tbw'), k = tw && lecWKey(tw); if (!k) return;
       const all = lecWAll(); all[k] = w; try { localStorage.setItem(LECW, JSON.stringify(all)); } catch (er) {}
+      if (k.startsWith('fj:')) document.querySelectorAll('.bz-fjc, .bz-lec-body').forEach(lecTbW);   // 畫面上其他同一種表也跟著變
     };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }, true);
@@ -3746,6 +3748,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     const body = c.b.slice(i + 1, j).map((b, k) => lecBlock(b, i + 1 + k, lecIn)).join('');
     const ci = d.ch.indexOf(c);
     doc.insertAdjacentHTML('beforeend', `<section class="bz-fjc"><div class="bz-fjc-hd"><span class="bz-lec-tag">方劑學整理</span><b>${E(lecTxt(c.b[i].h))}</b><a href="#" class="bz-fjc-go" data-fjch="${E(c.id)}" data-fjid="${E(c.b[i].id)}">第 ${ci} 章 ${E(c.s || '')}劑 ›</a></div><div class="bz-fjc-b">${body}</div></section>`);
+    const sec = doc.querySelector(':scope > .bz-fjc'); if (sec) lecTbW(sec);
   }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a.bz-fjc-go'); if (!a) return;
@@ -4293,7 +4296,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
  *   方向鍵按一下換一頁（↓→ 下一頁、↑← 上一頁）；放大後一頁超過畫面時，先在這一頁裡往下／往右移一個畫面，到底了才換頁
  *   放大縮小：右下角 －／＋／100%，或鍵盤 ＋ －（0 = 100%），或觸控板兩指捏合（⌘／Ctrl＋滾輪）；倍率記在 localStorage tcm-ccz */
 (() => {
-  const ON = () => !matchMedia('(max-width: 820px)').matches && document.documentElement.classList.contains('bz-chart') && !document.body.classList.contains('bz-ccfocus');
+  const ON = () => !matchMedia('(max-width: 820px)').matches && document.documentElement.classList.contains('bz-chart') && !document.body.classList.contains('bz-ccfocus') && !(document.getElementById('yb') && !document.getElementById('yb').hidden) && !document.querySelector('.bz-doc');
   const busy = t => (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || document.querySelector('.bz-doc, .bz-ntdoc, #bzShl:not([hidden])') || (document.getElementById('yb') && !document.getElementById('yb').hidden);
   const pages = () => [...document.querySelectorAll('#entry .cc-main .sheet-wrap')].filter(x => x.offsetParent !== null);
   const vis = () => {   // 畫面上露出最多的那一頁
@@ -4328,6 +4331,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   new MutationObserver(() => requestAnimationFrame(barSync)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(() => requestAnimationFrame(barSync)).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   addEventListener('resize', barSync); barSync();
+  document.addEventListener('click', () => setTimeout(barSync, 80)); addEventListener('hashchange', () => setTimeout(barSync, 80)); addEventListener('keyup', () => setTimeout(barSync, 80));
   addEventListener('wheel', e => {   // 觸控板捏合／⌘ 或 Ctrl＋滾輪
     if (!(e.ctrlKey || e.metaKey) || !ON() || !e.target.closest || !e.target.closest('#entry .cc-main')) return;
     e.preventDefault(); zSet(Z * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025)));

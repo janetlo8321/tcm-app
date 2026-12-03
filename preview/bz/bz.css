@@ -1542,6 +1542,8 @@ section.zz-sys.bz-zo-on .nb-grid li > .bz-zo-rn:hover { background: #2b6cb0; col
 .bz-ccz2 output { min-width: 3.2em; text-align: center; color: #5b6570; font-variant-numeric: tabular-nums; }
 @media (max-width: 820px) { .bz-ccz2 { display: none !important; } }
 /* 方劑學 君臣佐使表：主次・藥物・作用 三欄 */
-.bz-lec-jc .bz-lec-tb td:nth-child(1), .bz-lec-jc .bz-lec-tb td:nth-child(2) { white-space: nowrap; }
-.bz-lec-jc .bz-lec-tb td:nth-child(1), .bz-lec-jc .bz-lec-tb th:nth-child(1) { text-align: center; width: 4.5em; }
+.bz-lec-jc .bz-lec-tb:not([style*="fixed"]) td:nth-child(1), .bz-lec-jc .bz-lec-tb:not([style*="fixed"]) td:nth-child(2) { white-space: nowrap; }
+.bz-lec-jc .bz-lec-tb td:nth-child(1), .bz-lec-jc .bz-lec-tb th:nth-child(1) { text-align: center; }
+.bz-lec-jc .bz-lec-tb:not([style*="fixed"]) th:nth-child(1) { width: 4.5em; }
+.bz-fjc .bz-lec-tb[style*="fixed"] td:first-child { white-space: normal; }
 .bz-lec-jc .bz-lec-tb td:nth-child(2) { font-weight: 600; }
