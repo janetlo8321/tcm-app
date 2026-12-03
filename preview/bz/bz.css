@@ -1515,3 +1515,10 @@ section.zz-sys.bz-zo-on .nb-grid li > .bz-zo-rn:hover { background: #2b6cb0; col
 
 /* 經方捏合放大縮小時中間顯示比例 */
 .bz-shlz-tip { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 2147483000; padding: 6px 14px; border-radius: 12px; background: rgba(30,30,32,.78); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; }
+/* 方劑頁「製法用量」：不要一味藥一大格，改成一列小字（藥名 作用 劑量、藥名 …），一眼看完 */
+.yb-doc ul.yh, .bz-lec-pkb ul.yh { display: block !important; margin: 4px 0 10px !important; padding: 0 !important; list-style: none !important; line-height: 1.9 !important; font-size: 14px !important; grid-template-columns: none !important; }
+.yb-doc ul.yh > li, .bz-lec-pkb ul.yh > li { display: inline-block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; min-height: 0 !important; white-space: nowrap; }
+.yb-doc ul.yh > li:not(:last-child)::after, .bz-lec-pkb ul.yh > li:not(:last-child)::after { content: "、"; color: #b0b0b5; margin: 0 2px 0 1px; }
+.yb-doc ul.yh > li b, .bz-lec-pkb ul.yh > li b { font-size: 14px !important; }
+.yb-doc ul.yh > li span, .bz-lec-pkb ul.yh > li span { font-size: 12px !important; color: #8a8a8e; }
+.yb-doc ul.yh .bz-hn { font-size: 11px !important; margin: 0 !important; }
