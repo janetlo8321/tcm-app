@@ -1522,3 +1522,14 @@ section.zz-sys.bz-zo-on .nb-grid li > .bz-zo-rn:hover { background: #2b6cb0; col
 .yb-doc ul.yh > li b, .bz-lec-pkb ul.yh > li b { font-size: 14px !important; }
 .yb-doc ul.yh > li span, .bz-lec-pkb ul.yh > li span { font-size: 12px !important; color: #8a8a8e; }
 .yb-doc ul.yh .bz-hn { font-size: 11px !important; margin: 0 !important; }
+/* 方劑學整理（奇美版）：方劑頁最下面一段＋方頁入口 */
+.bz-fjtile { margin: 0 0 10px; }
+.bz-fjc { margin: 22px 0 8px; border: 1px solid #cfe3f6; border-radius: 14px; overflow: hidden; background: #fff; }
+.bz-fjc-hd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: linear-gradient(135deg, #a7d0f2, #c9e3f9); color: #0f3354; }
+.bz-fjc-hd .bz-lec-tag { flex: none; padding: 3px 12px; border-radius: 999px; background: #2b6cb0; color: #fff; font-size: 13px; font-weight: 700; }
+.bz-fjc-hd b { flex: 1; min-width: 0; font-size: 15px; }
+.bz-fjc-go { flex: none; font-size: 13px; color: #2b6cb0; text-decoration: none; font-weight: 600; }
+.bz-fjc-b { padding: 10px 14px 12px; font-size: 14px; line-height: 1.75; }
+.bz-fjc-b .bz-lec-p { margin: 0 0 8px; }
+.bz-fjc-b .bz-lec-tbw { margin: 8px 0; }
+.bz-fjc-b .bz-lec-tb td:first-child { white-space: nowrap; }
