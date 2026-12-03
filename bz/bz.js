@@ -1201,6 +1201,8 @@
       const W = Math.min(vw - 16, 380), x = Math.max(vx + 8, Math.min(vx + vw - W - 8, L + r0.width / 2 - W / 2));
       const tb = document.querySelector('.tabbar'), tbh = tb && tb.offsetHeight && getComputedStyle(tb).display !== 'none' ? tb.offsetHeight : 0;
       const [up, dn] = cur.pops.map(p => p.d);
+      const zz = typeof xhZ === 'number' && xhZ > 0 ? xhZ : 0.75, fs = Math.max(9, Math.min(30, 13 * zz / 0.75));   // 跟著表格的 －／＋：75% 時 13px
+      [up, dn].forEach(d => { d.style.fontSize = fs + 'px'; });
       Object.assign(up.style, { left: x + 'px', width: W + 'px', maxHeight: Math.max(44, T - 6 - (vy + 4)) + 'px' });
       up.style.top = (T - 6 - up.offsetHeight) + 'px';
       Object.assign(dn.style, { left: x + 'px', width: W + 'px', top: (B + 6) + 'px', maxHeight: Math.max(60, vy + vh - tbh - 6 - (B + 6)) + 'px' });
@@ -1254,6 +1256,7 @@
     let rq = 0;
     addEventListener('scroll', e => { if (!cur || (e.target.closest && e.target.closest('.bz-xhpop'))) return; cancelAnimationFrame(rq); rq = requestAnimationFrame(place); }, true);
     addEventListener('resize', () => { if (cur) place(); });
+    if (typeof window.xhSet === 'function') { const _set = window.xhSet; window.xhSet = function () { const r = _set.apply(this, arguments); if (cur) requestAnimationFrame(place); return r; }; }   // 按 －／＋ 灰框一起放大縮小
     if (window.visualViewport) ['resize', 'scroll'].forEach(k => visualViewport.addEventListener(k, () => { if (cur) { cancelAnimationFrame(rq); rq = requestAnimationFrame(place); } }));
     if (entObs) new MutationObserver(() => { if (cur && !cur.c.isConnected) zfClose(); }).observe(entObs, { childList: true });
     window.__bzXhZf = () => { const i = col('主方'); document.querySelectorAll('.xh-g .xh-c').forEach(x => x.classList.toggle('bz-xhzf', x.dataset.c === String(i))); };
@@ -3719,6 +3722,43 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     pg.innerHTML = `<div class="bz-lec-srch"><h2>搜尋「${E(q)}」：${out.length} 筆</h2>${out.join('') || '<p class="bz-lec-none">找不到，換個字試試。</p>'}</div>`;
     ov.querySelector('.bz-doc-scroll').scrollTop = 0;
   }
+  /* ---------- 方劑學整理（奇美版五合一・述賢整理，tcm-notes lec/fang-chimei.json）----------
+   * 1) 每個方劑頁（.yb-doc）最下面多一段「方劑學整理」：證型、主治、病因病機、君臣佐使、注意、加減、附方
+   * 2) 方頁（檢索表）最上面一條入口，打開整份（20 章 231 首，和專題頁一樣的版面） */
+  const FJ_KEY = 'fang-chimei';
+  const FJ_AL = { 金匱腎氣丸: '腎氣丸', 腎氣丸: '金匱腎氣丸', 大黃牡丹皮湯: '大黃牡丹湯', 旋覆代赭石湯: '旋覆代赭湯', 桃仁承氣湯: '桃核承氣湯', 礞石滾痰丸: '滾痰丸', 理中丸: '理中湯', 指迷茯苓丸: '茯苓丸', 小活絡丹: '活絡丹', 救急稀涎散: '稀涎散', 仙方活命飲: '真人活命飲', 清暑益氣湯王氏: '清暑益氣湯' };
+  const fjNorm = s => String(s || '').replace(/（[^）]*）|\([^)]*\)/g, '').replace(/《.*$/, '').replace(/\s+/g, '').replace(/溼/g, '濕').replace(/臺/g, '台').replace(/欬/g, '咳');
+  let fjIdx = null, fjIdxD = null;
+  function fjFind(d, name) {
+    if (fjIdxD !== d) { fjIdxD = d; fjIdx = {}; d.ch.forEach(c => c.b.forEach((b, i) => { if (b.h && /^f\d+$/.test(b.id || '')) { const k = fjNorm(b.h); if (!fjIdx[k]) fjIdx[k] = { c, i }; } })); }
+    const n = fjNorm(name), n2 = String(name || '').replace(/[（）()\s]/g, '');
+    return fjIdx[n] || fjIdx[fjNorm(FJ_AL[n] || FJ_AL[n2] || '')] || null;
+  }
+  async function fjDecorate(root) {
+    if (!root || !root.querySelector) return;
+    if (root.closest && root.closest('.bz-lec') && lecCur && lecCur.key === FJ_KEY) return;   // 在方劑學專題自己的小視窗裡就不重複
+    const doc = (root.closest && root.closest('.yb-doc')) || root, h2 = doc.querySelector('h2');
+    if (!h2 || doc.querySelector('.bz-fjc')) return;
+    const name = h2.textContent.trim();
+    const d = await lecGet(FJ_KEY); if (!d || !doc.isConnected || doc.querySelector('.bz-fjc')) return;
+    const f = fjFind(d, name); if (!f) return;
+    const { c, i } = f; let j = i + 1; while (j < c.b.length && !c.b[j].h) j++;
+    const body = c.b.slice(i + 1, j).map((b, k) => lecBlock(b, i + 1 + k, lecIn)).join('');
+    const ci = d.ch.indexOf(c);
+    doc.insertAdjacentHTML('beforeend', `<section class="bz-fjc"><div class="bz-fjc-hd"><span class="bz-lec-tag">方劑學整理</span><b>${E(lecTxt(c.b[i].h))}</b><a href="#" class="bz-fjc-go" data-fjch="${E(c.id)}" data-fjid="${E(c.b[i].id)}">第 ${ci} 章 ${E(c.s || '')}劑 ›</a></div><div class="bz-fjc-b">${body}</div></section>`);
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a.bz-fjc-go'); if (!a) return;
+    e.preventDefault(); lecOpen(FJ_KEY, a.dataset.fjch, a.dataset.fjid);
+  });
+  if (typeof ybWire === 'function') { const _w2 = window.ybWire || ybWire; window.ybWire = function (root) { const r = _w2.apply(this, arguments); try { fjDecorate(root); } catch (e) {} return r; }; }
+  document.querySelectorAll('.yb-doc').forEach(x => { try { fjDecorate(x); } catch (e) {} });
+  // 方頁（檢索表）最上面的入口
+  function fjTile() {
+    const m = document.querySelector('#entry > .cc-split .cc-main'); if (!m || m.querySelector(':scope > .bz-fjtile')) return;
+    m.insertAdjacentHTML('afterbegin', `<a href="#" class="bz-sysfx bz-fjtile" data-sysfx="${FJ_KEY}"><span class="bz-lec-tag">方劑學整理</span><b>奇美版五合一・20 章 231 首（證型・君臣佐使・加減・附方）</b><i>打開 ›</i></a>`);
+  }
+  { const ent = document.getElementById('entry'); if (ent) new MutationObserver(fjTile).observe(ent, { childList: true }); fjTile(); }
   function lecDecorate(force) {
     const ent = document.getElementById('entry'); if (!ent || typeof state === 'undefined') return;
     const o = by[state.cur], nm = o && o.kind === 'zd' ? String(o.name || '').trim() : '';
@@ -4247,4 +4287,34 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   setTimeout(() => { if (ghToken()) syncAll(); }, 1500);   // 打開時：先抓雲端的合併進來，這台有、雲端沒有的也補上傳
 
   window.TCMBZ = { open: (id, k) => { if (!by[id]) dzReg(); return open(id, k); }, close, mount: (c, id, g) => { if (!by[id]) dzReg(); return mount(c, id, g); }, unmount, patterns: id => patterns(by[id]), reg: dzReg };
+})();
+
+/* 電腦版 方（檢索表）：上下鍵捲動、左右鍵左右移動（到邊了就換上一頁／下一頁），不用拿滑鼠滑右欄 */
+(() => {
+  const sp = el => { for (let e = el; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2) return e; } return document.scrollingElement || document.documentElement; };
+  const vis = () => {   // 畫面上露出最多的那一頁
+    let best = null, bv = 0;
+    document.querySelectorAll('#entry .cc-main .sheet-wrap').forEach(w => { if (w.offsetParent === null) return; const r = w.getBoundingClientRect(), v = Math.min(innerHeight, r.bottom) - Math.max(0, r.top); if (v > bv) { bv = v; best = w; } });
+    return best;
+  };
+  document.addEventListener('keydown', e => {
+    if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (matchMedia('(max-width: 820px)').matches || !document.documentElement.classList.contains('bz-chart')) return;
+    const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (document.querySelector('.bz-doc, .bz-ntdoc, #bzShl:not([hidden])') || (document.getElementById('yb') && !document.getElementById('yb').hidden)) return;
+    const main = document.querySelector('#entry .cc-main'); if (!main) return;
+    e.preventDefault(); e.stopPropagation();
+    const box = sp(main), isWin = box === document.scrollingElement || box === document.documentElement, H = isWin ? innerHeight : box.clientHeight;
+    const by = dy => isWin ? scrollBy({ top: dy, behavior: 'smooth' }) : box.scrollBy({ top: dy, behavior: 'smooth' });
+    if (e.key === 'ArrowDown') return by(Math.round(H * 0.6));
+    if (e.key === 'ArrowUp') return by(-Math.round(H * 0.6));
+    const w = vis(); if (!w) return;
+    const sc = w.querySelector('.sheet-scroll'), dir = e.key === 'ArrowRight' ? 1 : -1;
+    if (sc && !document.body.classList.contains('bz-ccfocus') && sc.scrollWidth > sc.clientWidth + 2) {
+      const can = dir > 0 ? sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 2 : sc.scrollLeft > 2;
+      if (can) { sc.scrollBy({ left: dir * Math.round(sc.clientWidth * 0.6), behavior: 'smooth' }); return; }
+    }
+    const all = [...main.querySelectorAll('.sheet-wrap')].filter(x => x.offsetParent !== null), nx = all[all.indexOf(w) + dir];
+    if (nx) { nx.scrollIntoView({ block: 'start', behavior: 'smooth' }); const s2 = nx.querySelector('.sheet-scroll'); if (s2) s2.scrollLeft = dir > 0 ? 0 : s2.scrollWidth; }
+  }, true);
 })();

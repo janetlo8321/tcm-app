@@ -1502,7 +1502,7 @@ section.zz-sys.bz-zo-on .nb-grid li > .bz-zo-rn:hover { background: #2b6cb0; col
 /* 手機：長按小黑學長表「主方」格 → 上面灰框 科中、下面灰框 條文 */
 .xh-c.bz-xhzf-on { box-shadow: inset 0 0 0 2px #8a8f98; }
 .bz-xhpop { position: absolute; z-index: 2147483000; background: rgba(238, 239, 241, .97); color: #1b1b1b; border: 1px solid #c4c8ce; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.18); padding: 6px 10px 8px; font-size: 13px; line-height: 1.55; overflow: auto; -webkit-overflow-scrolling: touch; box-sizing: border-box; }
-.bz-xhpop-lb { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; color: #6b7280; margin-bottom: 2px; -webkit-user-select: none; user-select: none; }
+.bz-xhpop-lb { display: flex; align-items: center; justify-content: space-between; font-size: .85em; font-weight: 700; color: #6b7280; margin-bottom: 2px; -webkit-user-select: none; user-select: none; }
 .bz-xhpop-ed { border: 0; background: rgba(0,0,0,.06); color: #1a4fd6; border-radius: 6px; font-size: 12px; padding: 1px 8px; min-height: 20px; }
 .bz-xhpop.editing { background: #fff; border-color: #1a4fd6; }
 .bz-xhpop.editing .bz-xhpop-ed { background: #1a4fd6; color: #fff; }
@@ -1515,3 +1515,21 @@ section.zz-sys.bz-zo-on .nb-grid li > .bz-zo-rn:hover { background: #2b6cb0; col
 
 /* 經方捏合放大縮小時中間顯示比例 */
 .bz-shlz-tip { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 2147483000; padding: 6px 14px; border-radius: 12px; background: rgba(30,30,32,.78); color: #fff; font-size: 16px; font-weight: 600; pointer-events: none; }
+/* 方劑頁「製法用量」：不要一味藥一大格，改成一列小字（藥名 作用 劑量、藥名 …），一眼看完 */
+.yb-doc ul.yh, .bz-lec-pkb ul.yh { display: block !important; margin: 4px 0 10px !important; padding: 0 !important; list-style: none !important; line-height: 1.9 !important; font-size: 14px !important; grid-template-columns: none !important; }
+.yb-doc ul.yh > li, .bz-lec-pkb ul.yh > li { display: inline-block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; min-height: 0 !important; white-space: nowrap; }
+.yb-doc ul.yh > li:not(:last-child)::after, .bz-lec-pkb ul.yh > li:not(:last-child)::after { content: "、"; color: #b0b0b5; margin: 0 2px 0 1px; }
+.yb-doc ul.yh > li b, .bz-lec-pkb ul.yh > li b { font-size: 14px !important; }
+.yb-doc ul.yh > li span, .bz-lec-pkb ul.yh > li span { font-size: 12px !important; color: #8a8a8e; }
+.yb-doc ul.yh .bz-hn { font-size: 11px !important; margin: 0 !important; }
+/* 方劑學整理（奇美版）：方劑頁最下面一段＋方頁入口 */
+.bz-fjtile { margin: 0 0 10px; }
+.bz-fjc { margin: 22px 0 8px; border: 1px solid #cfe3f6; border-radius: 14px; overflow: hidden; background: #fff; }
+.bz-fjc-hd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: linear-gradient(135deg, #a7d0f2, #c9e3f9); color: #0f3354; }
+.bz-fjc-hd .bz-lec-tag { flex: none; padding: 3px 12px; border-radius: 999px; background: #2b6cb0; color: #fff; font-size: 13px; font-weight: 700; }
+.bz-fjc-hd b { flex: 1; min-width: 0; font-size: 15px; }
+.bz-fjc-go { flex: none; font-size: 13px; color: #2b6cb0; text-decoration: none; font-weight: 600; }
+.bz-fjc-b { padding: 10px 14px 12px; font-size: 14px; line-height: 1.75; }
+.bz-fjc-b .bz-lec-p { margin: 0 0 8px; }
+.bz-fjc-b .bz-lec-tbw { margin: 8px 0; }
+.bz-fjc-b .bz-lec-tb td:first-child { white-space: nowrap; }
