@@ -159,10 +159,30 @@ async function loadData() {
   dataStarted = true;
   // 手機網路不穩時，13 MB 的資料庫可能下載到一半斷掉：自動重試 3 次，還是不行就用這台裝置上次存的那一份
   const get = async r => { if (!r || !r.ok) throw new Error('HTTP ' + (r ? r.status : '?')); const b = new Uint8Array(await r.arrayBuffer()); if (String.fromCharCode.apply(null, b.slice(0, 4)) !== 'TCM1') throw new Error('檔案格式不對'); return b; };
+  // 下載時顯示進度；20 秒完全沒有新資料就當作卡住，中斷重抓
+  const dl = async mode => {
+    const ac = new AbortController(); let last = Date.now();
+    const wd = setInterval(() => { if (Date.now() - last > 20000) ac.abort(); }, 2000);
+    try {
+      const r = await fetch('data.enc', { cache: mode, signal: ac.signal });
+      if (!r.ok || !r.body || !r.body.getReader) return await get(r);
+      const tot = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let n = 0;
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        parts.push(value); n += value.length; last = Date.now();
+        say(tot ? `下載資料庫 ${Math.min(99, Math.floor(n / tot * 100))}%（${(n / 1048576).toFixed(1)} / ${(tot / 1048576).toFixed(1)} MB）` : `下載資料庫 ${(n / 1048576).toFixed(1)} MB…`);
+      }
+      const b = new Uint8Array(n); let o = 0; parts.forEach(x => { b.set(x, o); o += x.length; });
+      if (String.fromCharCode.apply(null, b.slice(0, 4)) !== 'TCM1') throw new Error('檔案格式不對');
+      say('解鎖中…');
+      return b;
+    } catch (e) { throw ac.signal.aborted ? new Error('下載太久沒有反應') : e; } finally { clearInterval(wd); }
+  };
   let err = null;
+  say('連線中…');
   for (let k = 0; k < 4 && !blob; k++) {
     if (k) { say(`網路不穩，重新下載資料庫（第 ${k} 次）…`); await new Promise(f => setTimeout(f, 1500 * k)); }
-    try { blob = await get(await fetch('data.enc', { cache: k ? 'reload' : 'no-cache' })); } catch (e) { err = e; }   // 每次都問伺服器有沒有更新，沒變就不重抓
+    try { blob = await dl(k ? 'reload' : 'no-cache'); } catch (e) { err = e; }   // 每次都問伺服器有沒有更新，沒變就不重抓
   }
   if (!blob && 'caches' in window) { try { blob = await get(await caches.match('data.enc', { ignoreSearch: true })); } catch (e) {} }
   if (!blob) {
