@@ -2906,6 +2906,11 @@
     const place = () => {
       const b = o.root, m = curEls[0]; if (!b) return;
       const r = b.getBoundingClientRect(), half = r.width / 2;
+      if (typeof shlOne === 'function' && shlOne()) {   // 手機一次一頁：條文在上半頁 → 筆記蓋下半頁；在下半頁 → 蓋上半頁
+        const v = m && [...m.getClientRects()].find(q => q.right > r.left && q.left < r.right), low = !!v && (v.top + v.bottom) / 2 > r.top + r.height / 2;
+        Object.assign(ov.style, { top: (low ? r.top : r.top + r.height / 2) + 'px', height: r.height / 2 + 'px', left: r.left + 'px', width: r.width + 'px' });
+        return;
+      }
       const side = m && typeof shlPageOf === 'function' ? shlPageOf(b, m) % 2 : 0;
       Object.assign(ov.style, { top: r.top + 'px', height: r.height + 'px', left: (side ? r.left : r.left + half) + 'px', width: half + 'px' });
       ov.classList.toggle('on-left', !!side);
@@ -3313,6 +3318,10 @@
   document.addEventListener('click', e => {
     const n = e.target.closest && e.target.closest('#bzShl:not(.shl-book) .shl-c > .shl-no'); if (!n) return;
     e.preventDefault(); ndInline(n.parentElement);
+  });
+  document.addEventListener('click', e => {   // 手機翻書：點條號 → 筆記蓋在同一頁的另一半，條文位置不動
+    const n = e.target.closest && e.target.closest('#bzShl.shl-one .shl-c > .shl-no'); if (!n) return;
+    e.preventDefault(); ndOpenClause(n.parentElement);
   });
   function ndOpen(f) {   // 註的延伸筆記
     const id = f.m.dataset.hl, c = { root: f.root, key: f.key, id }, h = ntItem(c); if (!h) return;
@@ -3845,7 +3854,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
       <select data-shlgo aria-label="跳到篇"><option value="">跳到…</option>${chs.map(r => `<option value="${shlEsc(r.id)}">${shlEsc(shlTxt(r.id, r.x))}</option>`).join('')}</select>
       <input type="search" data-shlq placeholder="找條文、方名" aria-label="找條文">
       <button type="button" data-shled class="shl-edbtn" title="開了可以直接點字修改；關了比較好長按畫螢光筆">✎ 可編輯</button>
-      <button type="button" data-shlmode class="shl-modebtn" title="翻書：左右兩頁，一頁一頁翻；捲動：一直往下捲">${shlBookMode() ? '📖 翻書' : '↕ 捲動'}</button>
+      <button type="button" data-shlmode class="shl-modebtn" title="翻書：一頁一頁翻（電腦左右兩頁、手機一次一頁）；捲動：一直往下捲">${shlBookMode() ? '📖 翻書' : '↕ 捲動'}</button>
       <button type="button" data-shlorig class="shl-orig">原本的經方表（暫時）</button>
       <button type="button" data-shlx class="shl-x" title="離開經方頁（回上一頁）" aria-label="離開">✕</button></div><div class="shl-body">`;
     bk.rows.forEach(r => {
@@ -3860,21 +3869,37 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   const SHL_MODE = 'tcm-shl-mode', SHL_PG = 'tcm-shl-pg';
   function shlBookMode() { try { const v = localStorage.getItem(SHL_MODE); if (v) return v === 'book'; } catch (e) {} return innerWidth >= 900; }
   let shlPage = 0;
+  /* 手機翻書：一個螢幕就是一頁。頁面大小、字級、每行字數都固定，再整頁等比例縮放到螢幕上，
+   * 所以不管網址列收不收、手機大小、直拿橫拿，每一條永遠在同一頁的同一個位置（用「第幾頁的上中下」來記） */
+  const SHL_ONE = { w: 604, h: 1150 };   // 一頁的固定尺寸（含白邊），和 bz.css 的 .shl-one .shl-body 要一致
+  const shlIsOne = () => Math.min(screen.width || 9999, screen.height || 9999, innerWidth) <= 560;
+  const shlOne = () => { const w = document.getElementById('bzShl'); return !!(w && w.classList.contains('shl-one')); };
+  const shlStep = () => shlOne() ? 1 : 2;   // 一次翻幾頁
+  function shlFit(w, b) {   // 整頁縮放到剛好放進螢幕；太矮的螢幕（橫拿）保持看得清楚的大小，改成上下捲
+    const cs = getComputedStyle(w), px = v => parseFloat(v) || 0;
+    const bar = w.querySelector('.shl-bar'), nav = w.querySelector('.shl-nav');
+    const aw = w.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+    const ah = w.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom) - (bar ? bar.offsetHeight : 0) - (nav ? nav.offsetHeight : 0);
+    const fw = aw / SHL_ONE.w, k = Math.max(fw * 0.86, Math.min(fw, ah / SHL_ONE.h));
+    b.style.height = '';
+    b.style.transform = `scale(${k.toFixed(4)})`;
+    b.style.margin = `0 ${(-SHL_ONE.w * (1 - k)).toFixed(1)}px ${(-SHL_ONE.h * (1 - k)).toFixed(1)}px ${Math.max(0, (aw - SHL_ONE.w * k) / 2).toFixed(1)}px`;
+  }
   function shlGeom(b) {
-    const cs = getComputedStyle(b), gap = parseFloat(cs.columnGap) || 0, cw = (b.clientWidth - gap) / 2;
+    const cs = getComputedStyle(b), gap = parseFloat(cs.columnGap) || 0, cw = shlOne() ? b.clientWidth : (b.clientWidth - gap) / 2;
     return { gap, step: cw + gap, pages: Math.max(1, Math.round((b.scrollWidth + gap) / (cw + gap))) };
   }
-  function shlPageOf(b, el) { const g = shlGeom(b); return Math.max(0, Math.floor((el.getBoundingClientRect().left - b.getBoundingClientRect().left + b.scrollLeft + 2) / g.step)); }
+  function shlPageOf(b, el) { const g = shlGeom(b); const r = b.getBoundingClientRect(), k = r.width / b.offsetWidth || 1; return Math.max(0, Math.floor(((el.getClientRects()[0] || el.getBoundingClientRect()).left - r.left + 2) / k / g.step + b.scrollLeft / g.step)); }
   function shlGo(pg, keep) {
     const w = document.getElementById('bzShl'), b = w && w.querySelector('.shl-body'); if (!b || !w.classList.contains('shl-book')) return;
-    const g = shlGeom(b); pg = Math.max(0, Math.min(pg - (pg % 2), g.pages - 1 - ((g.pages - 1) % 2))); shlPage = pg;
+    const g = shlGeom(b), n1 = shlStep(); pg = Math.max(0, Math.min(pg - (pg % n1), g.pages - 1 - ((g.pages - 1) % n1))); shlPage = pg;
     b.scrollLeft = pg * g.step;
-    const n = w.querySelector('.shl-pgno'); if (n) n.textContent = `第 ${pg + 1}${pg + 2 <= g.pages ? '–' + (pg + 2) : ''} 頁／共 ${g.pages} 頁`;
+    const n = w.querySelector('.shl-pgno'); if (n) n.textContent = n1 === 1 ? `${shlSpreads[pg] ? shlShort(shlSpreads[pg].ch) + ' ' : ''}${pg + 1}／${g.pages}` : `第 ${pg + 1}${pg + 2 <= g.pages ? '–' + (pg + 2) : ''} 頁／共 ${g.pages} 頁`;
     w.querySelectorAll('.shl-dock > i').forEach(x => x.classList.toggle('on', +x.dataset.pg === pg));
-    w.querySelectorAll('[data-shlpg]').forEach(x => { x.disabled = (+x.dataset.shlpg < 0 && pg <= 0) || (+x.dataset.shlpg > 0 && pg + 2 >= g.pages); });
+    w.querySelectorAll('[data-shlpg]').forEach(x => { x.disabled = (+x.dataset.shlpg < 0 && pg <= 0) || (+x.dataset.shlpg > 0 && pg + n1 >= g.pages); });
     if (!keep) {   // 記下左頁第一條，下次打開或視窗變大小時回到這一條
       const c = [...b.querySelectorAll('.shl-c, .shl-h')].find(x => !x.hidden && shlPageOf(b, x) >= pg);
-      try { const a = JSON.parse(localStorage.getItem(SHL_PG) || '{}'); a[w.dataset.bk] = c ? (c.dataset.no || c.id) : ''; localStorage.setItem(SHL_PG, JSON.stringify(a)); } catch (e) {}
+      try { const a = JSON.parse(localStorage.getItem(SHL_PG) || '{}'); a[w.dataset.bk] = c ? (c.dataset.no || c.id) : ''; if (n1 === 1) a[w.dataset.bk + ':p'] = pg; localStorage.setItem(SHL_PG, JSON.stringify(a)); } catch (e) {}
     }
   }
   function shlAnchor(w) {
@@ -3885,8 +3910,17 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   function shlLayout() {
     const w = document.getElementById('bzShl'); if (!w || w.hidden || !w.dataset.bk) return;
     const b = w.querySelector('.shl-body'); if (!b) return;
-    const on = shlBookMode();
-    w.classList.toggle('shl-book', on);
+    const on = shlBookMode(), one = on && shlIsOne(), was1 = w.classList.contains('shl-one');
+    w.classList.toggle('shl-book', on); w.classList.toggle('shl-one', one);
+    if (was1 && !one) { b.style.transform = ''; b.style.margin = ''; }
+    if (one) {
+      if (!was1) w.querySelectorAll('.shl-c, .shl-h').forEach(c => { c.hidden = false; });   // 手機翻書找字時不藏條文，頁碼才不會變
+      const mb1 = w.querySelector('[data-shlmode]'); if (mb1) mb1.textContent = '📖 翻書';
+      shlFit(w, b); shlDock();
+      let pg = null; try { pg = JSON.parse(localStorage.getItem(SHL_PG) || '{}')[w.dataset.bk + ':p']; } catch (e) {}
+      if (typeof pg !== 'number') { const a = shlAnchor(w); pg = a ? shlPageOf(b, a) : 0; }
+      shlGo(pg, true); shlHits(w); return;
+    }
     const mb = w.querySelector('[data-shlmode]'); if (mb) mb.textContent = on ? '📖 翻書' : '↕ 捲動';
     if (!on) { b.style.height = ''; b.scrollLeft = 0; return; }
     const bar = w.querySelector('.shl-bar'), nav = w.querySelector('.shl-nav');
@@ -3934,7 +3968,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   function shlDock() {
     const w = document.getElementById('bzShl'), b = w && w.querySelector('.shl-body'), d = w && w.querySelector('.shl-dock');
     if (!b || !d || !w.classList.contains('shl-book')) return;
-    const g = shlGeom(b), n = g.pages, sp = Array.from({ length: n }, (_, i) => ({ pg: i - (i % 2), p: i, ch: '', ci: 0, nos: [] }));   // 一格＝一頁，點了翻到那一頁所在的左右兩頁
+    const g = shlGeom(b), n = g.pages, st = shlStep(), sp = Array.from({ length: n }, (_, i) => ({ pg: i - (i % st), p: i, ch: '', ci: 0, nos: [] }));   // 一格＝一頁，點了翻到那一頁所在的左右兩頁
     let ch = '', ci = 0;
     const els = [...b.querySelectorAll('.shl-h, .shl-c')].filter(x => !x.hidden);
     els.forEach(x => {
@@ -3947,6 +3981,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     for (let i = 1; i < n; i++) if (!sp[i].ch) { sp[i].ch = sp[i - 1].ch; sp[i].ci = sp[i - 1].ci; }
     shlSpreads = sp;
     d.innerHTML = sp.map((s, i) => `<i data-pg="${s.pg}" data-k="${i}" class="c${s.ci % 2}${i && s.ci !== sp[i - 1].ci ? ' new' : ''}${s.pg === shlPage ? ' on' : ''}"><b>${shlEsc(s.nos[0] || '')}</b></i>`).join('');
+    if (st === 1) return;   // 手機太窄，篇名改顯示在頁碼旁邊
     // 每一篇上方標簡稱（太陽上、陽明、少陰、痰飲…）
     const tiles = [...d.children], dr = d.getBoundingClientRect();
     let html = '';
@@ -4022,15 +4057,55 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
       const now = Date.now(); if (now - last > 400) acc = 0;
       acc += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       if (Math.abs(acc) < 40 || now - last < 350) return;
-      shlGo(shlPage + (acc > 0 ? 2 : -2)); acc = 0; last = now;
+      shlGo(shlPage + (acc > 0 ? 1 : -1) * shlStep()); acc = 0; last = now;
     }, { passive: false });
+  }
+  /* 手機翻書找字：條文都留在原來的頁，找到的條文淡綠底、頁面列上標綠；直接翻到第一個，按鍵盤的「搜尋／換行」到下一個 */
+  function shlHits(w, go) {
+    const b = w.querySelector('.shl-body'), i = w.querySelector('[data-shlq]'), q = i ? i.value.trim() : '';
+    const hs = [], pgs = new Set();
+    b.querySelectorAll('.shl-c').forEach(c => { const h = !!q && c.textContent.includes(q); c.classList.toggle('shl-hit', h); if (h) { hs.push(c); pgs.add(shlPageOf(b, c)); } });
+    w.querySelectorAll('.shl-dock > i').forEach(x => x.classList.toggle('hit', pgs.has(+x.dataset.pg)));
+    if (go == null || !pgs.size) return;
+    const ps = [...pgs].sort((a, z) => a - z); shlGo(go ? (ps.find(p => p > shlPage) ?? ps[0]) : ps[0]);
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || !(e.target.matches && e.target.matches('#bzShl.shl-one [data-shlq]'))) return;
+    e.preventDefault(); shlHits(document.getElementById('bzShl'), 1);
+  });
+  {   // 手機：左右滑翻頁；手指在頁面列上滑可以快速找頁
+    let sw = null, tipT = 0;
+    const zoomed = () => !!(window.visualViewport && visualViewport.scale > 1.05);   // 兩指放大看的時候，滑動是移動畫面，不翻頁
+    document.addEventListener('touchstart', e => {
+      sw = null;
+      const b = e.touches.length === 1 && e.target.closest && e.target.closest('#bzShl.shl-one .shl-body');
+      if (b && !zoomed() && !e.target.closest('[contenteditable="true"]')) sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+    }, { passive: true });
+    document.addEventListener('touchend', e => {
+      const s = sw; sw = null; if (!s || e.touches.length) return;
+      const sel = getSelection(); if (sel && !sel.isCollapsed) return;
+      const dx = e.changedTouches[0].clientX - s.x, dy = e.changedTouches[0].clientY - s.y;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - s.t > 800) return;
+      shlGo(shlPage + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+    document.addEventListener('touchcancel', () => { sw = null; }, { passive: true });
+    const scrub = e => {
+      const d = e.target.closest && e.target.closest('#bzShl.shl-one .shl-dock'); if (!d) return;
+      e.preventDefault();
+      const r = d.getBoundingClientRect(), ts = d.querySelectorAll(':scope > i'); if (!ts.length) return;
+      const tc = e.touches[0] || e.changedTouches[0], x = tc.clientX;
+      let t = ts[0]; ts.forEach(i => { if (i.getBoundingClientRect().left <= x) t = i; });
+      shlGo(+t.dataset.pg, e.type !== 'touchend'); shlTip(document.getElementById('bzShl'), t);
+      clearTimeout(tipT); if (e.type === 'touchend') tipT = setTimeout(() => { const w = document.getElementById('bzShl'); if (w) shlTip(w, null); }, 1200);
+    };
+    ['touchstart', 'touchmove', 'touchend'].forEach(k => document.addEventListener(k, scrub, { passive: false }));
   }
   addEventListener('resize', () => { clearTimeout(shlLayout.t); shlLayout.t = setTimeout(shlLayout, 150); });
   document.addEventListener('keydown', e => {
     const w = document.getElementById('bzShl'); if (!w || w.hidden || !w.classList.contains('shl-book')) return;
     const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); shlGo(shlPage + 2); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); shlGo(shlPage - 2); }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); shlGo(shlPage + shlStep()); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); shlGo(shlPage - shlStep()); }
   });
   function shlEdOn() { if (document.querySelector('#bzShl.nd-split')) return false; try { return localStorage.getItem(SHL_ED) === '1'; } catch (e) {} return false; }   // 預設鎖住，免得誤觸；寫延伸筆記時一定鎖
   function shlEdApply(w) {
@@ -4123,7 +4198,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     w.addEventListener('click', e => {
       const t = e.target.closest && e.target.closest('button'); if (!t) return;
       if (t.dataset.shlbk != null) { shlBook = +t.dataset.shlbk; shlDraw(); return; }
-      if (t.dataset.shlpg) { shlGo(shlPage + 2 * +t.dataset.shlpg); return; }
+      if (t.dataset.shlpg) { shlGo(shlPage + shlStep() * +t.dataset.shlpg); return; }
       if (t.hasAttribute('data-shlmode')) { try { localStorage.setItem(SHL_MODE, shlBookMode() ? 'scroll' : 'book'); } catch (er) {} shlLayout(); return; }
       if (t.hasAttribute('data-shled')) { const on = !shlEdOn(); try { localStorage.setItem(SHL_ED, on ? '1' : '0'); } catch (er) {} shlEdApply(w); return; }
       if (t.hasAttribute('data-shlx')) { history.back(); return; }
@@ -4138,6 +4213,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     w.addEventListener('input', e => {
       if (!e.target.matches('[data-shlq]')) return;
       const q = e.target.value.trim();
+      if (w.classList.contains('shl-one')) { shlHits(w, 0); return; }
       w.querySelectorAll('.shl-c').forEach(c => { c.hidden = !!q && !c.textContent.includes(q); });
       w.querySelectorAll('.shl-h').forEach(c => { c.hidden = !!q; });
       if (w.classList.contains('shl-book')) { shlGo(0, !!q); shlDock(); }
