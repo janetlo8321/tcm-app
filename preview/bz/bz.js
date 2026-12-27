@@ -3868,9 +3868,56 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   function shlLoad() {
     if (shlBooks) return Promise.resolve(shlBooks);
     if (!shlLoading) shlLoading = fetch('bz/shl.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
-      .then(t => (shlBooks = shlParse(t))).catch(e => { shlLoading = null; throw e; });
+      .then(t => fetch('bz/shl-pages.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null).then(p => { shlPaper = p || {}; return (shlBooks = shlParse(t)); }))
+      .catch(e => { shlLoading = null; throw e; });
     return shlLoading;
   }
+  /* 照紙本書分頁（手機翻書）：bz/shl-pages.json 記下書上每一行、每一頁從哪個字開始 → 每行包一層 .shl-ln、換頁處包一層 .shl-pb。
+   * 只包一層、不加也不改任何字，所以黃底、註（都是用字的位置記）和存檔都不受影響；電腦版、捲動模式不包。
+   * 每個位置都附上後面四個字：自己改過原文、位置不合時，找最近的同樣四個字；找不到就不斷行，換頁處則照原位置換頁 */
+  let shlPaper = {};
+  const shlPaperOf = w => (w && shlPaper[w.dataset.bk]) || null;
+  function shlPaperWrap(w) {
+    const P = shlPaperOf(w); if (!P) return;
+    Object.keys(P.parts).forEach(k => {
+      const el = w.querySelector(`[data-shl="${CSS.escape(w.dataset.bk + ':' + k)}"]`); if (!el) return;
+      const tx = el.textContent, cuts = [];
+      P.parts[k].forEach(([o, four, pg]) => {
+        let at = o;
+        if (o && tx.substr(o, four.length) !== four) {
+          at = -1; for (let i = tx.indexOf(four); i >= 0; i = tx.indexOf(four, i + 1)) if (at < 0 || Math.abs(i - o) < Math.abs(at - o)) at = i;
+          if (at < 0 || Math.abs(at - o) > 40) at = pg ? Math.min(o, tx.length) : -1;
+        }
+        if (at === 0) { if (pg) (el.closest('.shl-h') || (el.matches('.shl-t') && el.closest('.shl-c')) || el).dataset.pb = pg; }
+        else if (at > 0 && at < tx.length) cuts.push([at, pg]);
+      });
+      if (!cuts.length) return;
+      cuts.sort((a, b) => a[0] - b[0]);
+      const pos = n => { let left = n; const tw = document.createTreeWalker(el, 4); for (let t; (t = tw.nextNode());) { if (left < t.length) return [t, left]; left -= t.length; } return [el, el.childNodes.length]; };
+      const take = (a, z) => { const g = document.createRange(); g.setStart(...pos(a)); if (z < tx.length) g.setEnd(...pos(z)); else g.setEnd(el, el.childNodes.length); let f = g.cloneContents(), n = g.commonAncestorContainer; if (n.nodeType === 3) n = n.parentNode;
+        for (; n !== el; n = n.parentNode) { const c = n.cloneNode(false); c.appendChild(f); f = c; }   // 整行都在小字、粗體裡面時，外層要一起帶著
+        return f; };
+      const all = [[0], ...cuts], frag = document.createDocumentFragment(); let box = frag;
+      all.forEach(([a, pg], i) => {
+        const end = i + 1 < all.length, z = end ? all[i + 1][0] : tx.length; if (z <= a && end) return;
+        if (pg) { box = document.createElement('span'); box.className = 'shl-pb'; box.dataset.pb = pg; frag.appendChild(box); }
+        const ln = document.createElement('span'); ln.className = 'shl-ln' + (end ? ' full' : '') + (z - a > 50 ? ' long' : ''); ln.appendChild(take(a, z)); box.appendChild(ln);
+      });
+      el.replaceChildren(frag);
+    });
+  }
+  /* 每一欄（App 的一頁）是書上第幾頁：n＝書頁；還沒有照片、只知道範圍的，n～to 之間的第 i 頁（共 of 頁） */
+  function shlPaperCols(w, b, count) {
+    const P = shlPaperOf(w); if (!P || !w.classList.contains('shl-paper')) return null;
+    const at = [...b.querySelectorAll('[data-pb]')].map(x => ({ c: shlPageOf(b, x), n: +x.dataset.pb })), out = [];
+    at.forEach((m, i) => {
+      const nx = at[i + 1], to = nx ? nx.n - 1 : P.last, end = nx ? nx.c : count, of = end - m.c;
+      for (let c = m.c; c < end; c++) out[c] = { n: m.n, to, i: c - m.c + 1, of, ok: to === m.n && of === 1, photo: to === m.n && P.photo.includes(m.n) };
+    });
+    for (let c = 0; c < count; c++) if (!out[c]) out[c] = { n: at[0] ? at[0].n : 0, to: 0, i: 1, of: 1, ok: false };
+    return out;
+  }
+  const shlPaperNo = q => q.to > q.n ? `${q.n}–${q.to}` : String(q.n);
   const shlTxt = (id, x) => { const e = shlAll()[id]; return e && typeof e.x === 'string' ? e.x : x; };
   const shlLine = (cls, r) => `<div class="${cls}${shlAll()[r.id] ? ' shl-mine' : ''}" data-shl="${shlEsc(r.id)}">${shlFmt(shlTxt(r.id, r.x))}</div>`;
   function shlHtml(bk) {
@@ -3888,15 +3935,16 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
       else if (r.t === 'c') h += `<div class="shl-c" data-no="${shlEsc(r.no)}"><span class="shl-no">${shlEsc(r.no)}.</span><div class="shl-cb">${shlLine('shl-t', r)}${r.sub.map(s => shlLine('shl-' + s.t, s)).join('')}</div></div>`;
       else h += shlLine('shl-' + r.t, r);
     });
-    return h + '</div><div class="shl-nav"><button type="button" data-shlpg="-1" aria-label="上一頁">‹</button><div class="shl-dock" aria-label="頁面列"></div><button type="button" data-shlpg="1" aria-label="下一頁">›</button><span class="shl-pgno"></span><div class="shl-tip" hidden></div></div>';
+    return h + '</div><div class="shl-pgtag" hidden></div><div class="shl-nav"><button type="button" data-shlpg="-1" aria-label="上一頁">‹</button><div class="shl-dock" aria-label="頁面列"></div><button type="button" data-shlpg="1" aria-label="下一頁">›</button><span class="shl-pgno"></span><div class="shl-tip" hidden></div></div>';
   }
   /* 翻書模式：左右兩頁（CSS 分欄），一次翻兩頁；記住每本書翻到哪一條，換視窗大小也回到同一條 */
   const SHL_MODE = 'tcm-shl-mode', SHL_PG = 'tcm-shl-pg';
   function shlBookMode() { try { const v = localStorage.getItem(SHL_MODE); if (v) return v === 'book'; } catch (e) {} return innerWidth >= 900; }
-  let shlPage = 0;
+  let shlPage = 0, shlCols = null;   // shlCols：照紙本書分頁時，每一頁對到書上第幾頁
   /* 手機翻書：一個螢幕就是一頁。頁面大小、字級、每行字數都固定，再整頁等比例縮放到螢幕上，
    * 所以不管網址列收不收、手機大小、直拿橫拿，每一條永遠在同一頁的同一個位置（用「第幾頁的上中下」來記） */
   const SHL_ONE = { w: 604, h: 1150 };   // 一頁的固定尺寸（含白邊），和 bz.css 的 .shl-one .shl-body 要一致
+  const SHL_PAPER = { w: 604, h: 1020 };   // 照紙本書分頁時的一頁，和 .shl-paper .shl-body 要一致
   const shlIsOne = () => Math.min(screen.width || 9999, screen.height || 9999, innerWidth) <= 560;
   const shlOne = () => { const w = document.getElementById('bzShl'); return !!(w && w.classList.contains('shl-one')); };
   const shlStep = () => shlOne() ? 1 : 2;   // 一次翻幾頁
@@ -3905,10 +3953,11 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     const bar = w.querySelector('.shl-bar'), nav = w.querySelector('.shl-nav');
     const aw = w.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
     const ah = w.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom) - (bar ? bar.offsetHeight : 0) - (nav ? nav.offsetHeight : 0);
-    const fw = aw / SHL_ONE.w, k = Math.max(fw * 0.86, Math.min(fw, ah / SHL_ONE.h));
+    const PG = w.classList.contains('shl-paper') ? SHL_PAPER : SHL_ONE, fw = aw / PG.w, k = Math.max(fw * 0.86, Math.min(fw, ah / PG.h));
     b.style.height = '';
     b.style.transform = `scale(${k.toFixed(4)})`;
-    b.style.margin = `0 ${(-SHL_ONE.w * (1 - k)).toFixed(1)}px ${(-SHL_ONE.h * (1 - k)).toFixed(1)}px ${Math.max(0, (aw - SHL_ONE.w * k) / 2).toFixed(1)}px`;
+    const tg = w.querySelector('.shl-pgtag'); if (tg) tg.style.top = (px(cs.paddingTop) + (bar ? bar.offsetHeight + px(getComputedStyle(bar).marginBottom) : 0) + PG.h * k - 17).toFixed(1) + 'px';   // 頁碼印在頁尾，像書一樣
+    b.style.margin = `0 ${(-PG.w * (1 - k)).toFixed(1)}px ${(-PG.h * (1 - k)).toFixed(1)}px ${Math.max(0, (aw - PG.w * k) / 2).toFixed(1)}px`;
   }
   function shlGeom(b) {
     const cs = getComputedStyle(b), gap = parseFloat(cs.columnGap) || 0, cw = shlOne() ? b.clientWidth : (b.clientWidth - gap) / 2;
@@ -3919,12 +3968,14 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     const w = document.getElementById('bzShl'), b = w && w.querySelector('.shl-body'); if (!b || !w.classList.contains('shl-book')) return;
     const g = shlGeom(b), n1 = shlStep(); pg = Math.max(0, Math.min(pg - (pg % n1), g.pages - 1 - ((g.pages - 1) % n1))); shlPage = pg;
     b.scrollLeft = pg * g.step;
-    const n = w.querySelector('.shl-pgno'); if (n) n.textContent = n1 === 1 ? `${shlSpreads[pg] ? shlShort(shlSpreads[pg].ch) + ' ' : ''}${pg + 1}／${g.pages}` : `第 ${pg + 1}${pg + 2 <= g.pages ? '–' + (pg + 2) : ''} 頁／共 ${g.pages} 頁`;
+    const n = w.querySelector('.shl-pgno'); if (n) n.textContent = shlCols && shlCols[pg] ? `${shlSpreads[pg] ? shlShort(shlSpreads[pg].ch) + ' ' : ''}${shlPaperNo(shlCols[pg])} 頁` : n1 === 1 ? `${shlSpreads[pg] ? shlShort(shlSpreads[pg].ch) + ' ' : ''}${pg + 1}／${g.pages}` : `第 ${pg + 1}${pg + 2 <= g.pages ? '–' + (pg + 2) : ''} 頁／共 ${g.pages} 頁`;
+    const tg = w.querySelector('.shl-pgtag'), q = shlCols && shlCols[pg];
+    if (tg) { tg.hidden = !q; if (q) { tg.classList.toggle('todo', !q.ok); tg.textContent = q.ok ? q.n + (q.photo ? '' : '（起訖照書，每行斷點待補照片）') : `書上 ${shlPaperNo(q)} 頁，待補照片，還沒照書分頁（${q.i}／${q.of}）`; } }
     w.querySelectorAll('.shl-dock > i').forEach(x => x.classList.toggle('on', +x.dataset.pg === pg));
     w.querySelectorAll('[data-shlpg]').forEach(x => { x.disabled = (+x.dataset.shlpg < 0 && pg <= 0) || (+x.dataset.shlpg > 0 && pg + n1 >= g.pages); });
     if (!keep) {   // 記下左頁第一條，下次打開或視窗變大小時回到這一條
       const c = [...b.querySelectorAll('.shl-c, .shl-h')].find(x => !x.hidden && shlPageOf(b, x) >= pg);
-      try { const a = JSON.parse(localStorage.getItem(SHL_PG) || '{}'); a[w.dataset.bk] = c ? (c.dataset.no || c.id) : ''; if (n1 === 1) a[w.dataset.bk + ':p'] = pg; localStorage.setItem(SHL_PG, JSON.stringify(a)); } catch (e) {}
+      try { const a = JSON.parse(localStorage.getItem(SHL_PG) || '{}'); a[w.dataset.bk] = c ? (c.dataset.no || c.id) : ''; if (q) a[w.dataset.bk + ':bp'] = [q.n, q.i]; else if (n1 === 1) a[w.dataset.bk + ':p'] = pg; localStorage.setItem(SHL_PG, JSON.stringify(a)); } catch (e) {}
     }
   }
   function shlAnchor(w) {
@@ -3936,13 +3987,23 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     const w = document.getElementById('bzShl'); if (!w || w.hidden || !w.dataset.bk) return;
     const b = w.querySelector('.shl-body'); if (!b) return;
     const on = shlBookMode(), one = on && shlIsOne(), was1 = w.classList.contains('shl-one');
-    w.classList.toggle('shl-book', on); w.classList.toggle('shl-one', one);
+    if (!!w.dataset.pp !== !!(one && shlPaperOf(w))) { shlDraw(); return; }   // 進出「照書分頁」時重畫：電腦版、捲動模式不包行
+    w.classList.toggle('shl-book', on); w.classList.toggle('shl-one', one); if (!one) { w.classList.remove('shl-paper'); shlCols = null; }
     if (was1 && !one) { b.style.transform = ''; b.style.margin = ''; }
     if (one) {
       if (!was1) w.querySelectorAll('.shl-c, .shl-h').forEach(c => { c.hidden = false; });   // 手機翻書找字時不藏條文，頁碼才不會變
       const mb1 = w.querySelector('[data-shlmode]'); if (mb1) mb1.textContent = '📖 翻書';
-      shlFit(w, b); shlDock();
-      let pg = null; try { pg = JSON.parse(localStorage.getItem(SHL_PG) || '{}')[w.dataset.bk + ':p']; } catch (e) {}
+      w.classList.toggle('shl-paper', !!shlPaperOf(w));
+      shlFit(w, b);
+      if (shlPaperOf(w)) b.querySelectorAll('.shl-ln:not(.long)').forEach(l => {   // 書上字特別多的一行：字距縮一點點，一樣排成一行
+        if (l.style.getPropertyValue('--ls')) return; const o = l.scrollWidth - l.clientWidth; if (o > 0) l.style.setProperty('--ls', (-(o + 1) / Math.max(1, l.textContent.length)).toFixed(2) + 'px');
+      });
+      shlDock();
+      let pg = null; try {
+        const a = JSON.parse(localStorage.getItem(SHL_PG) || '{}');
+        if (shlCols) { const q = a[w.dataset.bk + ':bp'] || [], i = shlCols.findIndex(x => x.n === q[0] && x.i === q[1]); pg = i >= 0 ? i : null; }   // 照書分頁：記的是書頁
+        else pg = a[w.dataset.bk + ':p'];
+      } catch (e) {}
       if (typeof pg !== 'number') { const a = shlAnchor(w); pg = a ? shlPageOf(b, a) : 0; }
       shlGo(pg, true); shlHits(w); return;
     }
@@ -3994,6 +4055,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     const w = document.getElementById('bzShl'), b = w && w.querySelector('.shl-body'), d = w && w.querySelector('.shl-dock');
     if (!b || !d || !w.classList.contains('shl-book')) return;
     const g = shlGeom(b), n = g.pages, st = shlStep(), sp = Array.from({ length: n }, (_, i) => ({ pg: i - (i % st), p: i, ch: '', ci: 0, nos: [] }));   // 一格＝一頁，點了翻到那一頁所在的左右兩頁
+    shlCols = shlPaperCols(w, b, n);
     let ch = '', ci = 0;
     const els = [...b.querySelectorAll('.shl-h, .shl-c')].filter(x => !x.hidden);
     els.forEach(x => {
@@ -4005,7 +4067,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     });
     for (let i = 1; i < n; i++) if (!sp[i].ch) { sp[i].ch = sp[i - 1].ch; sp[i].ci = sp[i - 1].ci; }
     shlSpreads = sp;
-    d.innerHTML = sp.map((s, i) => `<i data-pg="${s.pg}" data-k="${i}" class="c${s.ci % 2}${i && s.ci !== sp[i - 1].ci ? ' new' : ''}${s.pg === shlPage ? ' on' : ''}"><b>${shlEsc(s.nos[0] || '')}</b></i>`).join('');
+    d.innerHTML = sp.map((s, i) => `<i data-pg="${s.pg}" data-k="${i}" class="${shlCols && !shlCols[i].ok ? 'todo ' : ''}c${s.ci % 2}${i && s.ci !== sp[i - 1].ci ? ' new' : ''}${s.pg === shlPage ? ' on' : ''}"><b>${shlEsc(s.nos[0] || '')}</b></i>`).join('');
     if (st === 1) return;   // 手機太窄，篇名改顯示在頁碼旁邊
     // 每一篇上方標簡稱（太陽上、陽明、少陰、痰飲…）
     const tiles = [...d.children], dr = d.getBoundingClientRect();
@@ -4055,7 +4117,8 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     const s = shlSpreads[+t.dataset.k]; if (!s) return;
     const two = shlSpreads.filter(x => x.pg === s.pg), nos = two.flatMap(x => x.nos);   // 左右兩頁一起
     const ps = two.map(x => x.p + 1);
-    tip.innerHTML = `<b>第 ${ps.length > 1 ? ps[0] + '–' + ps[ps.length - 1] : ps[0]} 頁</b>　${shlEsc(two[0].ch || s.ch)}${nos.length ? `　第 ${shlEsc(nos[0])}${nos.length > 1 ? '–' + shlEsc(nos[nos.length - 1]) : ''} 條` : ''}`;
+    const q = shlCols && shlCols[s.p];
+    tip.innerHTML = `<b>第 ${q ? shlPaperNo(q) : ps.length > 1 ? ps[0] + '–' + ps[ps.length - 1] : ps[0]} 頁</b>　${shlEsc(two[0].ch || s.ch)}${nos.length ? `　第 ${shlEsc(nos[0])}${nos.length > 1 ? '–' + shlEsc(nos[nos.length - 1]) : ''} 條` : ''}`;
     tip.hidden = false;
     const rs = [...t.parentNode.querySelectorAll(`:scope > i[data-pg="${t.dataset.pg}"]`)].map(x => x.getBoundingClientRect());
     const r = { left: Math.min(...rs.map(x => x.left)), width: Math.max(...rs.map(x => x.right)) - Math.min(...rs.map(x => x.left)) }, nr = tip.parentNode.getBoundingClientRect();
@@ -4089,7 +4152,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
   function shlHits(w, go) {
     const b = w.querySelector('.shl-body'), i = w.querySelector('[data-shlq]'), q = i ? i.value.trim() : '';
     const hs = [], pgs = new Set();
-    b.querySelectorAll('.shl-c').forEach(c => { const h = !!q && c.textContent.includes(q); c.classList.toggle('shl-hit', h); if (h) { hs.push(c); pgs.add(shlPageOf(b, c)); } });
+    b.querySelectorAll('.shl-c').forEach(c => { const h = !!q && c.textContent.includes(q); c.classList.toggle('shl-hit', h); if (h) { hs.push(c); const f = x => [...x].find(y => y.textContent.includes(q)); pgs.add(shlPageOf(b, f(c.querySelectorAll('.shl-ln')) || f(c.querySelectorAll('[data-shl]')) || c)); } });   // 一條跨兩頁時，翻到字真正在的那一頁
     w.querySelectorAll('.shl-dock > i').forEach(x => x.classList.toggle('hit', pgs.has(+x.dataset.pg)));
     if (go == null || !pgs.size) return;
     const ps = [...pgs].sort((a, z) => a - z); shlGo(go ? (ps.find(p => p > shlPage) ?? ps[0]) : ps[0]);
@@ -4148,6 +4211,8 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
     const w = shlWrap(); if (!w || !shlBooks) return;
     const bk = shlBooks[shlBook] || shlBooks[0]; if (!bk) return;
     w.innerHTML = shlHtml(bk); w.dataset.bk = bk.key;
+    w.dataset.pp = shlBookMode() && shlIsOne() && shlPaperOf(w) ? 1 : '';
+    if (w.dataset.pp) try { shlPaperWrap(w); } catch (e) {}
     shlEdApply(w);
     const b = w.querySelector('.shl-body'); if (b) try { hlApply(b); } catch (e) {}
     try { ndMarks(w); } catch (e) {}
@@ -4200,6 +4265,7 @@ ${hs.length > 1 ? `<div class="bz-lec-toc"><span>本類段落</span>${hs.join(''
       walk(c);
     });
     walk(el);
+    if (el.querySelector('.shl-ln')) out = out.replace(/\*{4}|~~/g, '');   // 照書斷行時，跨行的粗體、小字被拆成兩段，存檔前接回去
     return out.replace(/ /g, ' ').replace(/\n+$/, '');
   }
   function shlSave(el) {

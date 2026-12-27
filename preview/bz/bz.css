@@ -1582,3 +1582,26 @@ section.zz-sys.bz-zo-on .nb-grid li > .bz-zo-rn:hover { background: #2b6cb0; col
 .bz-shl.shl-one .shl-tip { bottom: 38px; font-size: 13px; }
 .bz-shl.shl-book.shl-one .shl-pgno { min-width: 6.4em; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 html:has(#bzShl.shl-one:not([hidden])) button[aria-label^="回到大廳"] { display: none !important; }
+/* 手機翻書照紙本書《傷寒金匱方藥速查》的編排（v2.66.0）：每頁起訖、每行斷點、篇名位置和書一樣；條文可以跨頁 */
+.bz-shl .shl-pgtag { display: none; }
+.bz-shl.shl-paper .shl-body { height: 1020px; border-width: 10px 6px 28px; column-width: 592px; font-size: 13.1px; line-height: 22.2px; }
+.bz-shl.shl-paper .shl-a { display: block; margin: 0; font-size: 12.5px; line-height: 26px; white-space: pre; color: inherit; }
+.bz-shl.shl-paper .shl-a::before { content: '第一節、傷寒論'; display: block; font-size: 30px; font-weight: 700; line-height: 64px; }
+.bz-shl.shl-paper .shl-h, .bz-shl.shl-paper .shl-h.shl-sub { break-before: auto; margin: 16px 0 3px; font-size: 16px; line-height: 24px; }
+.bz-shl.shl-paper .shl-h[data-pb] { margin-top: 0; }
+.bz-shl.shl-paper .shl-a + .shl-h { margin-top: 12px; }
+.bz-shl.shl-paper .shl-h .shl-ht { padding: 0 5px; border-radius: 0; }
+.bz-shl.shl-paper .shl-c { padding: 0 0 0 30px; break-inside: auto; }
+.bz-shl.shl-paper .shl-c > .shl-no { top: 0; width: 30px; padding-right: 3px; font-size: 12px; letter-spacing: -.3px; }
+.bz-shl.shl-paper .shl-c.has-nd > .shl-no::after { left: 0; top: 0; width: 5px; height: 5px; }
+.bz-shl.shl-paper :is(.shl-f, .shl-p, .shl-s), .bz-shl.shl-paper :is(.shl-f, .shl-p, .shl-s).shl-mine { font-size: inherit; padding-left: 0; }
+.bz-shl.shl-paper .shl-f, .bz-shl.shl-paper .shl-f.shl-mine { font-size: 12.2px; }
+.bz-shl.shl-paper [data-pb]:not([data-pb="173"]) { break-before: column; }
+.bz-shl.shl-paper .shl-pb { display: block; }
+.bz-shl.shl-paper .shl-ln { display: block; white-space: nowrap; letter-spacing: var(--ls, 0); }
+.bz-shl.shl-paper .shl-ln.long { white-space: normal; text-align: left; }
+.bz-shl.shl-paper .shl-ln.full { text-align: justify; text-align-last: justify; }
+.bz-shl.shl-paper [contenteditable="true"] .shl-ln { white-space: normal; text-align: left; text-align-last: auto; }
+.bz-shl.shl-paper .shl-pgtag:not([hidden]) { display: block; position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; line-height: 14px; color: var(--muted, #6e6e73); pointer-events: none; font-variant-numeric: tabular-nums; }
+.bz-shl.shl-paper .shl-pgtag.todo { width: fit-content; margin: 0 auto; padding: 0 8px; border-radius: 7px; background: #ffe2b8; color: #7a3e00; }
+.bz-shl.shl-paper .shl-dock > i.todo { opacity: .4; }
