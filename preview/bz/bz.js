@@ -2629,7 +2629,33 @@
   let hlLaterFn = null;
   const HLK = 'tcm-hl-v1', HL_URL = GH_URL.replace('myfx.json', 'hl.json');
   const hlAll = () => { try { const a = JSON.parse(localStorage.getItem(HLK) || '{}'); return a && typeof a === 'object' && !Array.isArray(a) ? a : {}; } catch (e) { return {}; } };
-  const hlStore = a => { try { localStorage.setItem(HLK, JSON.stringify(a)); } catch (e) {} };
+  // 合併兩台裝置的標記：同一頁裡一個一個比對，兩邊的都留（以前是整頁取比較新的，會蓋掉另一台畫的）；只有自己刪掉的（記在 del）才會在別台一起消失
+  function hlMerge(a, b) {
+    const out = { ...a };
+    Object.keys(b).forEach(k => {
+      const p = a[k], q = b[k]; if (!p || !q) { out[k] = p || q; return; }
+      const [nw, od] = (q.t || 0) > (p.t || 0) ? [q, p] : [p, q], del = { ...(od.del || {}), ...(nw.del || {}) }, m = new Map();
+      [...(nw.list || []), ...(od.list || [])].forEach(h => {
+        if (del[h.id]) return;
+        const x = m.get(h.id); if (!x) { m.set(h.id, h); return; }
+        const y = { ...h, ...x };
+        if ((h.nt || 0) > (x.nt || 0)) { y.note = h.note; y.nt = h.nt; }
+        if ((h.dt || 0) > (x.dt || 0)) { y.doc = h.doc; y.dt = h.dt; }
+        m.set(h.id, y);
+      });
+      out[k] = { ...od, ...nw, list: [...m.values()], t: Math.max(p.t || 0, q.t || 0) };
+      if (Object.keys(del).length) out[k].del = del;
+    });
+    return out;
+  }
+  // 存之前和原本的比一下：少掉的標記就是剛剛刪的，記下來，同步時別台才不會又補回來
+  function hlMarkDel(old, a) {
+    Object.keys(a).forEach(k => { const o = old[k], n = a[k]; if (!o || !n) return;
+      const has = new Set((n.list || []).map(h => h.id));
+      (o.list || []).forEach(h => { if (!has.has(h.id)) (n.del = n.del || {})[h.id] = (n.del[h.id] || Date.now()); }); });
+    return a;
+  }
+  const hlStore = a => { try { localStorage.setItem(HLK, JSON.stringify(hlMarkDel(hlAll(), a))); } catch (e) {} };
   const HL_SKIP = 'input,textarea,select,button,.bz-hl-ok,script,style,.bz-fxl-no,.bz-gjx,.bz-nd-inl,.bz-lec-card';
   const hlRoots = () => [...document.querySelectorAll('.bz-xhpop-b'), document.getElementById('entry'), document.getElementById('ybBody'), document.querySelector('.bz-ptov .bz-pt-wrap'), document.querySelector('#bzShl .shl-body'), document.querySelector('.bz-lec .bz-lec-body'), ...document.querySelectorAll('.bz-lec .bz-lec-hl')].filter(r => r && !r.closest('[hidden]'));   // p't list 頁面也能畫
   function hlLater() { if (hlLaterFn) hlLaterFn(); }
@@ -3387,8 +3413,7 @@
       const r = await fetch(HL_URL + '?t=' + Date.now(), { headers: H, cache: 'no-store' });
       let remote = {}, sha;
       if (r.ok) { const j = await r.json(); sha = j.sha; try { remote = JSON.parse(b64d(j.content)) || {}; } catch (e) {} }
-      const all = { ...remote }, mine = hlAll();
-      Object.keys(mine).forEach(k => { if (!all[k] || (mine[k].t || 0) > (all[k].t || 0)) all[k] = mine[k]; });
+      const mine = hlAll(), all = hlMerge(remote, mine);
       const changed = JSON.stringify(all) !== JSON.stringify(mine);
       hlStore(all);
       if (changed) hlRoots().forEach(hlApply);

@@ -9,7 +9,33 @@
   const HL_URL = 'https://api.github.com/repos/janetlo8321/tcm-notes/contents/sync/hl.json';
   const SKIP = 'input,textarea,select,button,.bz-hl-ok,.bz-ntbox,script,style,[contenteditable],.an-note';
   const all = () => { try { const a = JSON.parse(localStorage.getItem(HLK) || '{}'); return a && typeof a === 'object' && !Array.isArray(a) ? a : {}; } catch (e) { return {}; } };
-  const store = a => { try { localStorage.setItem(HLK, JSON.stringify(a)); } catch (e) {} };
+  // 合併兩台裝置的標記：同一頁裡一個一個比對，兩邊的都留（以前是整頁取比較新的，會蓋掉另一台畫的）；只有自己刪掉的（記在 del）才會在別台一起消失
+  function hlMerge(a, b) {
+    const out = { ...a };
+    Object.keys(b).forEach(k => {
+      const p = a[k], q = b[k]; if (!p || !q) { out[k] = p || q; return; }
+      const [nw, od] = (q.t || 0) > (p.t || 0) ? [q, p] : [p, q], del = { ...(od.del || {}), ...(nw.del || {}) }, m = new Map();
+      [...(nw.list || []), ...(od.list || [])].forEach(h => {
+        if (del[h.id]) return;
+        const x = m.get(h.id); if (!x) { m.set(h.id, h); return; }
+        const y = { ...h, ...x };
+        if ((h.nt || 0) > (x.nt || 0)) { y.note = h.note; y.nt = h.nt; }
+        if ((h.dt || 0) > (x.dt || 0)) { y.doc = h.doc; y.dt = h.dt; }
+        m.set(h.id, y);
+      });
+      out[k] = { ...od, ...nw, list: [...m.values()], t: Math.max(p.t || 0, q.t || 0) };
+      if (Object.keys(del).length) out[k].del = del;
+    });
+    return out;
+  }
+  // 存之前和原本的比一下：少掉的標記就是剛剛刪的，記下來，同步時別台才不會又補回來
+  function hlMarkDel(old, a) {
+    Object.keys(a).forEach(k => { const o = old[k], n = a[k]; if (!o || !n) return;
+      const has = new Set((n.list || []).map(h => h.id));
+      (o.list || []).forEach(h => { if (!has.has(h.id)) (n.del = n.del || {})[h.id] = (n.del[h.id] || Date.now()); }); });
+    return a;
+  }
+  const store = a => { try { localStorage.setItem(HLK, JSON.stringify(hlMarkDel(all(), a))); } catch (e) {} };
   const token = () => { try { return localStorage.getItem(GH_KEY) || ''; } catch (e) { return ''; } };
   const b64e = t => btoa(unescape(encodeURIComponent(t))), b64d = t => decodeURIComponent(escape(atob(t.replace(/\s/g, ''))));
 
@@ -247,8 +273,7 @@
       const r = await fetch(HL_URL + '?t=' + Date.now(), { headers: H, cache: 'no-store' });
       let remote = {}, sha;
       if (r.ok) { const j = await r.json(); sha = j.sha; try { remote = JSON.parse(b64d(j.content)) || {}; } catch (e) {} }
-      const merged = { ...remote }, mine = all();
-      Object.keys(mine).forEach(k => { if (!merged[k] || (mine[k].t || 0) > (merged[k].t || 0)) merged[k] = mine[k]; });   // 只加或取較新的，不會刪掉別台裝置的
+      const mine = all(), merged = hlMerge(remote, mine);
       const changed = JSON.stringify(merged) !== JSON.stringify(mine);
       store(merged);
       if (changed) roots().forEach(r => { if (!cur || cur.root !== r) apply(r); });
